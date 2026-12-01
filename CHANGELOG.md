@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.2.5] - Project-defined protected paths and stricter makefile handling
 
 - **A project can name its own protected paths, and `GNUmakefile` and `makefile` are protected:** `protected_paths` in the deploy policy adds to the fixed list of files that decide how a change is checked or run; the canary deploy and the drafting by a local model honour it.
 
