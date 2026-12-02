@@ -79,7 +79,8 @@ def build_handlers(
         if health_probe is not None:
             healthy, detail = health_probe()
         else:
-            critical = [item for item in snapshot_provider().get("incidents", []) if isinstance(item, dict) and item.get("severity") == "critical"]
+            incidents = snapshot_provider().get("incidents")
+            critical = [item for item in incidents if isinstance(item, dict) and item.get("severity") == "critical"] if isinstance(incidents, list) else []
             healthy, detail = not critical, f"{len(critical)} critical incident(s) open"
         return {"node": node_name, "healthy": healthy, "detail": detail}
 
@@ -121,7 +122,10 @@ def build_handlers(
         if not config.approvers_file:
             raise TransportError("operation-disabled", "transport.approvers_file is not set; an approval cannot be verified without it")
         try:
-            proposal = ChangeProposal.from_dict(payload.get("proposal", {}))
+            raw_proposal = payload.get("proposal", {})
+            if not isinstance(raw_proposal, dict):
+                raise TypeError("the proposal is not an object")
+            proposal = ChangeProposal.from_dict(raw_proposal)
             approvers = load_approvers(Path(config.approvers_file))
         except (ChangeProposalError, ApprovalSigningError, KeyError, TypeError) as exc:
             raise TransportError("malformed", f"the proposal or the approvers could not be read: {exc.__class__.__name__}") from exc
