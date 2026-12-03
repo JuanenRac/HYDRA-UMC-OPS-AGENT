@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The READMEs state the measured test count:** the badge, the test section and the status table said 533 tests in the eight languages; the count measured by the runners is 600.
+
 - **A damaged snapshot or a malformed deploy request no longer ends an edge operation with a traceback:** `health` without a probe counted the critical incidents by walking `incidents` even when the snapshot held `null` or a number there, and `deploy` handed a proposal that was not an object (a list, a number) to the reader, which failed with an attribute error instead of the `malformed` answer. Both now answer as for a missing value.
 - **More tests for the durable write, the lock, the audit journal and the edge operations:** a rename that fails or is interrupted leaves the old file and no temporary; a second holder of the lock gives up after its timeout without disturbing the first; the audit chain finds an edited, removed or reordered entry, names the line that is not an entry, refuses to append after a damaged last line and writes nothing; the operations of the edge are checked for every malformed request, the refusals of `deploy` and `rollback` and the names that could leave the projects folder.
 
