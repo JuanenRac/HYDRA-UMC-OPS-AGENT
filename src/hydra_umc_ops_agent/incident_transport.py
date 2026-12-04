@@ -29,7 +29,6 @@ import contextlib
 import hashlib
 import hmac
 import json
-import math
 import secrets
 import sqlite3
 import ssl
@@ -44,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import TransportConfig
+from hydra_umc_ops_agent.finite import is_finite
 
 CONTRACT_VERSION = "incident-transport/1"
 
@@ -278,7 +278,7 @@ def verify_message(
     expected = message.signed(registry.secret_for(authenticated_as) or "").mac
     if not message.mac or not hmac.compare_digest(message.mac, expected):
         return VerifyResult(False, "bad-signature", "the HMAC does not match the registered secret")
-    if not math.isfinite(message.sent_at) or abs(at - message.sent_at) > policy.replay_window_seconds:
+    if not is_finite(message.sent_at) or abs(at - message.sent_at) > policy.replay_window_seconds:
         return VerifyResult(False, "stale", f"sent_at is outside the {policy.replay_window_seconds}s window")
     with state.exclusive():
         if state.nonce_seen(message.nonce):

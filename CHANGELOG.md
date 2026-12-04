@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A number too large for a float is refused instead of failing with an overflow:** every check of a finite number now goes through one helper, and a test keeps `math.isfinite` from being called anywhere else in the package.
+
 - **The READMEs state the measured test count:** the badge, the test section and the status table said 533 tests in the eight languages; the count measured by the runners is 600.
 
 - **A damaged snapshot or a malformed deploy request no longer ends an edge operation with a traceback:** `health` without a probe counted the critical incidents by walking `incidents` even when the snapshot held `null` or a number there, and `deploy` handed a proposal that was not an object (a list, a number) to the reader, which failed with an attribute error instead of the `malformed` answer. Both now answer as for a missing value.
