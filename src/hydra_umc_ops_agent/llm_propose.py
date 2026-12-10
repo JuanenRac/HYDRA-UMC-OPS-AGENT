@@ -66,6 +66,16 @@ _SYSTEM_PROMPT = (
 )
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A 3xx answer is an error, never a new request: urllib would copy the key to whatever address the answer names."""
+
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+_open_url = urllib.request.build_opener(_NoRedirects()).open
+
+
 class ProposalGenerationError(RuntimeError):
     """The model's draft was refused; nothing was stored."""
 
@@ -88,7 +98,7 @@ class LocalLlmProvider:
                 f"{parsed.hostname!r} is not a loopback address: the draft model is local; set llm_propose.allow_non_loopback to use another host"
             )
         self._config = config
-        self._open = opener or urllib.request.urlopen
+        self._open = opener or _open_url
 
     def complete(self, *, system_prompt: str, user_prompt: str, model: str, max_tokens: int) -> str:
         body = json.dumps({
