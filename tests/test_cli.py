@@ -184,8 +184,8 @@ class SplitCommandTests(unittest.TestCase):
         # development machine: plain shlex.split() treats backslash as
         # an escape character in POSIX mode and silently mangles a
         # Windows path.
-        command = r"C:\Users\juane\.venv\Scripts\python.exe check.py"
-        self.assertEqual(cli._split_command(command), [r"C:\Users\juane\.venv\Scripts\python.exe", "check.py"])
+        command = r"C:\Users\x\.venv\Scripts\python.exe check.py"
+        self.assertEqual(cli._split_command(command), [r"C:\Users\x\.venv\Scripts\python.exe", "check.py"])
 
     def test_a_simple_command_still_splits_on_whitespace(self):
         self.assertEqual(cli._split_command("bash build-test.sh"), ["bash", "build-test.sh"])
