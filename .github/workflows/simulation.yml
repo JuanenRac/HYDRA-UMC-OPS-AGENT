@@ -13,9 +13,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "23 5 * * 3"
-
 permissions:
   contents: read
 
