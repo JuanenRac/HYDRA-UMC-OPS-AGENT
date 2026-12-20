@@ -1,4 +1,6 @@
 @echo off
+REM Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+REM GPL-3.0-or-later - see LICENSE
 rem PRETTY_RUN_BEGIN
 if not defined PRETTY_MODE set "PRETTY_MODE=build-test"
 set "PRETTY_PY=python"
