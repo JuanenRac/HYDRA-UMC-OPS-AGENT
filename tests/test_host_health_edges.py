@@ -195,6 +195,27 @@ class ReadBackupsTests(unittest.TestCase):
             self.assertEqual((reading.count, reading.newest_age_days, reading.error), (1, None, None))
 
 
+class ReadingsThatCannotCrashTests(unittest.TestCase):
+    def test_an_infinite_size_is_an_error_not_an_overflow(self):
+        self.assertEqual(read_disk("/x", lambda path: Usage(1000, 0, float("inf"))).error, "OverflowError")
+        self.assertEqual(read_disk("/x", lambda path: Usage(float("inf"), 0, 5)).error, "OverflowError")
+
+    def test_a_pattern_the_listing_refuses_is_an_error_of_the_backup_reading(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(read_backups(folder, 1.0, "/etc/*").error, "NotImplementedError")
+            self.assertEqual(read_backups(folder, 1.0, "").error, "ValueError")
+
+    def test_such_a_pattern_becomes_an_incident_and_does_not_stop_the_collection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = _settings(backup_dir=folder, backup_pattern="/etc/*")
+            health = collect_host_health(
+                settings, usage=lambda path: Usage(10, 5, 5), thermal_file=Path("/nonexistent/temp"),
+                throttled=lambda timeout: None, clock=lambda: 0.0)
+            found = _incidents(settings, health)
+            self.assertEqual(len(found), 1)
+            self.assertIn("cannot be read (NotImplementedError)", found[0].symptom)
+
+
 class CollectTests(unittest.TestCase):
     def test_the_throttling_command_is_not_run_when_the_check_is_off(self):
         calls = []
