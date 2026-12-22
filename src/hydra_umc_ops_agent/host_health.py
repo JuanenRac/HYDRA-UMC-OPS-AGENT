@@ -84,7 +84,7 @@ def read_disk(path: str, usage: Callable[[str], object] = shutil.disk_usage) -> 
         reading = usage(path)
         total = int(reading.total)  # type: ignore[attr-defined]
         free = int(reading.free)  # type: ignore[attr-defined]
-    except (OSError, ValueError, AttributeError) as exc:
+    except (OSError, ValueError, AttributeError, OverflowError) as exc:
         return DiskReading(path, None, None, None, f"{exc.__class__.__name__}")
     percent = round(100.0 * free / total, 1) if total > 0 else None
     return DiskReading(path, free, total, percent)
@@ -125,7 +125,7 @@ def read_backups(directory: str, now: float, pattern: str) -> BackupReading:
     folder = Path(directory)
     try:
         files = [entry for entry in folder.glob(pattern) if entry.is_file()]
-    except OSError as exc:
+    except (OSError, ValueError, NotImplementedError) as exc:
         return BackupReading(directory, None, None, exc.__class__.__name__)
     if not folder.is_dir():
         return BackupReading(directory, None, None, "the backup folder does not exist")
