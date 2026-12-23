@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Tests for the edges of the host readings:** exact thresholds of disk, temperature and backups, a final newline or a text that is not a number in the thermal file, every bit of `vcgencmd get_throttled`, a failing or timed-out `vcgencmd`, a backup file from the future, a path that is a file and the shape of `to_dict`.
+
+### Fixed
+
+- **An infinite disk size or an unusable backup pattern no longer crashes the host readings:** a size that is infinity raised an `OverflowError` out of `edge collect`, and a `backup_pattern` that is absolute or has no content raised `NotImplementedError` or `ValueError`. Both are now reported as an unreadable reading, like any other failure of the machine.
+
 ### Changed
 
 - The lock of the shared tools records the current text of `tools/status_lights.py` and `tools/universal_readme_check.py`.
