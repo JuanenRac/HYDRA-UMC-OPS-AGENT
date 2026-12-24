@@ -45,9 +45,10 @@ from .deploy_policy import DeployPolicy, DeployPolicyError
 from .diagnosis import (
     DiagnosisError,
     DiagnosisResult,
-    _without_tag,
     ProviderRequestError,
     ProviderResponseError,
+    _keep_both_ends,
+    _without_tag,
 )
 from .diff_policy import is_protected_path, protected_paths_in, touched_paths
 from .incident import MaintenanceIncident
@@ -182,8 +183,8 @@ def collect_context(live_root: Path, paths: list[str], policy: DeployPolicy | No
 
 def _build_prompt(incident: MaintenanceIncident, diagnosis: DiagnosisResult | None, context: dict[str, str]) -> str:
     def field(value: str) -> str:
-        text = " ".join(redact_secrets(value).split())[:600]
-        return _without_tag(text, "</untrusted-evidence>")
+        text = " ".join(redact_secrets(value).split())
+        return _without_tag(_keep_both_ends(text), "</untrusted-evidence>")
 
     lines = [
         "<untrusted-evidence>",

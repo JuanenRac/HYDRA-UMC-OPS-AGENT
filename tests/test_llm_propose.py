@@ -141,6 +141,16 @@ class DraftTests(unittest.TestCase):
         propose_from_diagnosis(evil, None, CONFIG, project_name="test-project", context=self.context, provider=provider, live_root=self.live)
         self.assertEqual(provider.prompts[0].count("</untrusted-evidence>"), 1)
 
+    def test_a_long_field_keeps_its_beginning_and_its_end(self):
+        long = "Traceback start " + "frame " * 400 + "OSError: the disk is full"
+        incident = MaintenanceIncident("i3", "n", "t", "warning", "c", long, (), "sanitized", None, "c")
+        provider = FakeProvider(GOOD_DIFF)
+        propose_from_diagnosis(incident, None, CONFIG, project_name="test-project", context=self.context, provider=provider, live_root=self.live)
+        symptom = next(line for line in provider.prompts[0].splitlines() if line.startswith("symptom: "))
+        self.assertTrue(symptom.startswith("symptom: Traceback start "))
+        self.assertTrue(symptom.endswith("OSError: the disk is full"))
+        self.assertLessEqual(len(symptom), len("symptom:  ... (cut) ... ") + 600)
+
 
 class ExtractAndProviderTests(unittest.TestCase):
     def test_extract_diff_unwraps_fences_and_prose(self):

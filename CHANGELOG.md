@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The request for a proposed fix keeps the end of a long incident field:** like the diagnosis, it cuts the middle and keeps the beginning and the end, in the same size, so the error at the end of a traceback reaches the model.
 - **A long incident field keeps its end in a diagnosis:** only the first 600 characters were sent, so the error on the last line of a traceback was lost. The beginning and the end are kept, 600 characters in all.
 - **An incident text or a file cannot close its block in a prompt:** a tag written around itself survived the single removal.
 - **The secret redaction covers more formats and leaves source code readable** (the shared module of the SDK): command flags of mosquitto, sshpass and curl, password names in other languages, `wpa_psk`, `?key=`, Google, Stripe, GitLab, HuggingFace and Telegram keys; `token = open(path)` and `"Bearer " + token` are no longer altered.
