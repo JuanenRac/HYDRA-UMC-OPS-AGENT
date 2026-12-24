@@ -10,6 +10,10 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A long incident field keeps its end in a diagnosis:** only the first 600 characters were sent, so the error on the last line of a traceback was lost. The beginning and the end are kept, 600 characters in all.
+- **An incident text or a file cannot close its block in a prompt:** a tag written around itself survived the single removal.
+- **The secret redaction covers more formats and leaves source code readable** (the shared module of the SDK): command flags of mosquitto, sshpass and curl, password names in other languages, `wpa_psk`, `?key=`, Google, Stripe, GitLab, HuggingFace and Telegram keys; `token = open(path)` and `"Bearer " + token` are no longer altered.
+
 - **A declined answer of the chat endpoint is reported as such:** a reply with `finish_reason` `content_filter` was reported as empty, or used when it held some text. It is now refused and named.
 
 - **A drafted proposal whose reply was cut at the token limit is refused:** the reply of the chat endpoint was used whatever its `finish_reason`, so a diff cut between two hunks could apply and be stored as a proposal holding only part of the fix.
@@ -21,6 +25,8 @@ All notable changes to this project are documented here.
 - **An infinite disk size or an unusable backup pattern no longer crashes the host readings:** a size that is infinity raised an `OverflowError` out of `edge collect`, and a `backup_pattern` that is absolute or has no content raised `NotImplementedError` or `ValueError`. Both are now reported as an unreadable reading, like any other failure of the machine.
 
 ### Changed
+
+- **`llm_propose.model` is `claude-sonnet-5-6` by default.** The feature stays off and its endpoint local until the configuration says otherwise.
 
 - The default Anthropic model of `control diagnose` is `claude-sonnet-5-6`.
 - The lock of the shared tools records the current text of `tools/status_lights.py` and `tools/universal_readme_check.py`.

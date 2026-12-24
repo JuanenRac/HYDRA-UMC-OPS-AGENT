@@ -45,6 +45,7 @@ from .deploy_policy import DeployPolicy, DeployPolicyError
 from .diagnosis import (
     DiagnosisError,
     DiagnosisResult,
+    _without_tag,
     ProviderRequestError,
     ProviderResponseError,
 )
@@ -181,7 +182,8 @@ def collect_context(live_root: Path, paths: list[str], policy: DeployPolicy | No
 
 def _build_prompt(incident: MaintenanceIncident, diagnosis: DiagnosisResult | None, context: dict[str, str]) -> str:
     def field(value: str) -> str:
-        return " ".join(redact_secrets(value).split())[:600].replace("</untrusted-evidence>", "")
+        text = " ".join(redact_secrets(value).split())[:600]
+        return _without_tag(text, "</untrusted-evidence>")
 
     lines = [
         "<untrusted-evidence>",
@@ -191,7 +193,7 @@ def _build_prompt(incident: MaintenanceIncident, diagnosis: DiagnosisResult | No
         lines.append(f"diagnosis (also machine-written): {field(diagnosis.explanation)}")
     lines.append("</untrusted-evidence>")
     for path, text in context.items():
-        lines += [f'<file path="{path}">', text.replace("</file>", ""), "</file>"]
+        lines += [f'<file path="{path}">', _without_tag(text, "</file>"), "</file>"]
     return "\n".join(lines)
 
 

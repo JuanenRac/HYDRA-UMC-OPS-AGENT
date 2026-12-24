@@ -133,7 +133,7 @@ class LlmProposeConfig:
 
     enabled: bool = False
     endpoint: str = "http://127.0.0.1:11434/v1/chat/completions"
-    model: str = ""
+    model: str = "claude-sonnet-5-6"
     allow_non_loopback: bool = False
     api_key_env: str | None = None
     timeout_seconds: float = 120.0

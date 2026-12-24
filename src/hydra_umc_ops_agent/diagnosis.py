@@ -71,7 +71,8 @@ MODEL_ENVIRONMENT = {
 REQUEST_TIMEOUT_S = 60.0
 REQUEST_MAX_RETRIES = 2
 
-#: The longest text of any one incident field that is put in a prompt.
+#: The longest text of any one incident field that is put in a prompt. A longer one keeps its beginning and its
+#: end: the error of a traceback is its last line.
 MAX_FIELD_CHARS = 600
 
 _SYSTEM_PROMPT = (
@@ -295,6 +296,13 @@ class DiagnosisResult:
         )
 
 
+def _without_tag(text: str, tag: str) -> str:
+    """`text` without `tag`, also when removing one occurrence would join the two halves of another."""
+    while tag in text:
+        text = text.replace(tag, "")
+    return text
+
+
 def _build_prompt(incident: MaintenanceIncident) -> str:
     # Every field is redacted again here, immediately before leaving this
     # process for a real external network call - the incident object may
@@ -306,8 +314,9 @@ def _build_prompt(incident: MaintenanceIncident) -> str:
         # One line, bounded, and unable to close the evidence block early.
         text = " ".join(redact_secrets(value).split())
         if len(text) > MAX_FIELD_CHARS:
-            text = text[:MAX_FIELD_CHARS] + "... (cut)"
-        return text.replace("</untrusted-evidence>", "")
+            half = MAX_FIELD_CHARS // 2
+            text = text[:half] + " ... (cut) ... " + text[-half:]
+        return _without_tag(text, "</untrusted-evidence>")
 
     lines = [
         f"severity: {field(incident.severity)}",
