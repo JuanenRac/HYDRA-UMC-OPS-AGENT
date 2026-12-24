@@ -104,11 +104,13 @@ unified diff. The request asks for `temperature` 0; a server that answers 400 na
 use that model set `endpoint` to `https://api.anthropic.com/v1/chat/completions`, `allow_non_loopback` to `true` and
 `api_key_env` to `ANTHROPIC_API_KEY`; with a local server set `model` to the name it serves.
 
-* The model sees only the files named with `--file` (secrets redacted, cut to a size limit), the incident and the
-  diagnosis, the last two as untrusted evidence.
+* The model sees only the files named with `--file` (secrets redacted), the incident and the diagnosis, the last two
+  as untrusted evidence. A file over 12000 characters is shown as its beginning, its end and the lines around what the
+  incident and the diagnosis mention (a line number or a name), and all the files together stay within 48000.
 * It is accepted only within `max_diff_bytes`, `max_files` and `max_changed_lines`; only files it was shown;
   outside the protected paths (CI, build scripts, service units); within the deploy policy's `allowed_paths`; free of
   anything shaped like a secret; and it must apply cleanly (`git apply --check`).
+  Hunk headers that count the lines wrongly are recounted first, and every check applies to the result.
 * The result is a **pending** proposal, never an applied change. It is marked `generated_by` (part of what the
   approver signs), its description starts with a marker in the language asked for, and `control approve` refuses
   `--yes` for it: a person is asked at a terminal.

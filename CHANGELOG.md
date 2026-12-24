@@ -10,6 +10,10 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The request for a proposed fix shows the part of a long file that the error is in:** each file was cut to its first 6000 characters, so a fault near the end was never seen. A long file is now shown as its beginning, its end and the lines around what the incident and the diagnosis mention (a line number or a name), up to 12000 characters per file and 48000 in all, with the parts left out marked.
+
+- **A drafted diff with wrong line counts in its hunk headers is no longer lost:** the headers are recounted and the result goes through the same checks, so the stored proposal applies as it is.
+
 - **The request for a proposed fix keeps the end of a long incident field:** like the diagnosis, it cuts the middle and keeps the beginning and the end, in the same size, so the error at the end of a traceback reaches the model.
 - **A long incident field keeps its end in a diagnosis:** only the first 600 characters were sent, so the error on the last line of a traceback was lost. The beginning and the end are kept, 600 characters in all.
 - **An incident text or a file cannot close its block in a prompt:** a tag written around itself survived the single removal.

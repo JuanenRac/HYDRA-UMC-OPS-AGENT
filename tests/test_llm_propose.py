@@ -6,6 +6,7 @@
 """A model drafts a diff: the bounds on what it is shown and what is accepted back, and that the result is only ever a pending, marked proposal."""
 import io
 import json
+import re
 import tempfile
 import unittest
 import urllib.error
@@ -25,6 +26,7 @@ from hydra_umc_ops_agent.llm_propose import (
     extract_diff,
     propose_from_diagnosis,
 )
+from hydra_umc_ops_agent import llm_propose
 
 CONFIG = LlmProposeConfig(enabled=True, model="local-coder")
 INCIDENT = MaintenanceIncident("i1", "cm5-a", "2026-01-01T00:00:00+00:00", "warning", "http://x/health", "health endpoint check failed: boom", (), "sanitized", None, "c1")
@@ -240,6 +242,65 @@ class ExtractAndProviderTests(unittest.TestCase):
     def test_the_default_model_is_set_and_the_feature_stays_off(self):
         config = LlmProposeConfig()
         self.assertEqual((config.model, config.enabled, config.allow_non_loopback), ("claude-sonnet-5-6", False, False))
+
+
+class LongFileTests(unittest.TestCase):
+    """A fault far from the start of a long file is in the request, within the size limits."""
+
+    FILLER = "".join(f"def helper_{i}(value):\n    return value + {i}\n\n\n" for i in range(1000))
+
+    def prompt(self, context, symptom):
+        incident = MaintenanceIncident("i1", "cm5-a", "2026-01-01T00:00:00+00:00", "warning", "report", symptom, (), "sanitized", None, "c1")
+        return llm_propose._build_prompt(incident, None, context)
+
+    def test_the_end_of_a_long_file_is_shown(self):
+        source = "import os\n" + self.FILLER + "def last(done, total):\n    return done / total\n"
+        prompt = self.prompt({"report.py": source}, "ZeroDivisionError")
+        self.assertIn("import os", prompt)
+        self.assertIn("return done / total", prompt)
+        self.assertIn("not shown ...]", prompt)
+        self.assertLess(len(prompt), llm_propose.MAX_FILE_CHARS + 1000)
+
+    def test_the_lines_around_a_cited_name_or_line_number_are_shown(self):
+        source = self.FILLER[:20000] + "def ratio(done, total):\n    return done / total\n\n\n" + self.FILLER[20000:]
+        number = source.split("\n").index("    return done / total") + 1
+        for symptom in ("ZeroDivisionError in ratio()", f'File "/opt/app/report.py", line {number}, in f: ZeroDivisionError', f"report.py:{number}: division by zero"):
+            self.assertIn("return done / total", self.prompt({"report.py": source}, symptom), symptom)
+        self.assertNotIn("return done / total", self.prompt({"report.py": source}, "something failed"))
+
+    def test_all_the_files_together_stay_within_the_total(self):
+        context = {f"f{i}.py": self.FILLER for i in range(llm_propose.MAX_CONTEXT_FILES)}
+        context["small.py"] = "SMALL = 1\n"
+        prompt = self.prompt(context, "boom")
+        self.assertIn("SMALL = 1", prompt)
+        self.assertLess(len(prompt), llm_propose.MAX_CONTEXT_CHARS + 2000)
+
+    def test_one_very_long_line_is_cut_at_both_ends(self):
+        prompt = self.prompt({"min.js": "start" + "x" * 40000 + "finish"}, "boom")
+        self.assertIn("start", prompt)
+        self.assertIn("finish", prompt)
+        self.assertLess(len(prompt), llm_propose.MAX_FILE_CHARS + 1000)
+
+
+class HunkCountTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.live = make_checkout(Path(self.tmp.name))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_wrong_line_counts_are_recounted_and_the_stored_diff_applies(self):
+        wrong = re.sub(r"(?m)^@@ -(\d+)(,\d+)? \+(\d+)(,\d+)? @@", r"@@ -\1,40 +\3,40 @@", GOOD_DIFF)
+        self.assertNotEqual(wrong, GOOD_DIFF)
+        self.assertFalse(llm_propose._applies(wrong, self.live))
+        draft = propose_from_diagnosis(INCIDENT, DIAGNOSIS, CONFIG, project_name="test-project",
+                                       context=collect_context(self.live, ["config.json"]), live_root=self.live, provider=FakeProvider(wrong))
+        self.assertTrue(llm_propose._applies(draft.proposal.diff, self.live))
+
+    def test_recounting_keeps_a_right_diff_of_two_files(self):
+        two = "--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n--- two\n+2\n--- a/b.txt\n+++ b/b.txt\n@@ -3,1 +3,2 @@ f\n x\n+y\n"
+        self.assertEqual(llm_propose.recount_hunks(two), two)
 
 
 if __name__ == "__main__":
