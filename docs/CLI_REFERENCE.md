@@ -86,7 +86,7 @@ the full real contract and safety boundary.
 hydra-umc-ops-agent control diagnose snapshot.json \
     --incident-id 7c2c1e4a-... \
     [--provider anthropic|openai] \
-    [--model claude-sonnet-5] \
+    [--model claude-sonnet-5-6] \
     [--out diagnosis.json]
 ```
 

@@ -10,10 +10,13 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The Anthropic diagnosis works with models that think before answering:** only the first content block was read, so an answer that began with a thinking block ended in `response content block had no text`. All the text blocks are read, a refusal and an answer cut at the token limit are reported, and the limit is 4096 tokens.
+
 - **An infinite disk size or an unusable backup pattern no longer crashes the host readings:** a size that is infinity raised an `OverflowError` out of `edge collect`, and a `backup_pattern` that is absolute or has no content raised `NotImplementedError` or `ValueError`. Both are now reported as an unreadable reading, like any other failure of the machine.
 
 ### Changed
 
+- The default Anthropic model of `control diagnose` is `claude-sonnet-5-6`.
 - The lock of the shared tools records the current text of `tools/status_lights.py` and `tools/universal_readme_check.py`.
 - The name and e-mail of the author are now in the file headers.
 

@@ -37,14 +37,18 @@ class _Block:
         self.text = text
 
 
-def _anthropic_double(content=None, error=None, seen=None):
+def _thinking_block():
+    return types.SimpleNamespace(type="thinking", thinking="")
+
+
+def _anthropic_double(content=None, error=None, seen=None, stop_reason="end_turn"):
     class Messages:
         def create(self, **kwargs):
             if seen is not None:
                 seen.append(kwargs)
             if error is not None:
                 raise error
-            return types.SimpleNamespace(content=content)
+            return types.SimpleNamespace(content=content, stop_reason=stop_reason)
 
     class Client:
         def __init__(self, **kwargs):
@@ -75,6 +79,23 @@ CALL = {"system_prompt": "sys", "user_prompt": "user", "model": "m", "max_tokens
 
 
 class AnthropicProviderTests(unittest.TestCase):
+    def _complete(self, **double):
+        with mock.patch.dict(sys.modules, {"anthropic": _anthropic_double(**double)}):
+            return AnthropicProvider(api_key="k").complete(**CALL)
+
+    def test_the_text_is_read_after_a_thinking_block(self):
+        blocks = [_thinking_block(), _Block("first "), _Block("second")]
+        self.assertEqual(self._complete(content=blocks), "first second")
+
+    def test_a_refusal_is_not_a_diagnosis(self):
+        with self.assertRaisesRegex(ProviderResponseError, "declined"):
+            self._complete(content=[_Block("half")], stop_reason="refusal")
+
+    def test_a_cut_answer_says_so(self):
+        self.assertIn("max_tokens", self._complete(content=[_Block("half")], stop_reason="max_tokens"))
+        with self.assertRaisesRegex(ProviderResponseError, "max_tokens"):
+            self._complete(content=[_thinking_block()], stop_reason="max_tokens")
+
     def test_no_key_anywhere_is_refused(self):
         with mock.patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(MissingApiKeyError):
