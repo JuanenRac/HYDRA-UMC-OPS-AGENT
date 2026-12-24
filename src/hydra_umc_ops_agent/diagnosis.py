@@ -296,6 +296,14 @@ class DiagnosisResult:
         )
 
 
+def _keep_both_ends(text: str) -> str:
+    """`text` cut to MAX_FIELD_CHARS of its own: the beginning and the end stay, the middle goes."""
+    if len(text) <= MAX_FIELD_CHARS:
+        return text
+    half = MAX_FIELD_CHARS // 2
+    return text[:half] + " ... (cut) ... " + text[-half:]
+
+
 def _without_tag(text: str, tag: str) -> str:
     """`text` without `tag`, also when removing one occurrence would join the two halves of another."""
     while tag in text:
@@ -313,10 +321,7 @@ def _build_prompt(incident: MaintenanceIncident) -> str:
     def field(value: str) -> str:
         # One line, bounded, and unable to close the evidence block early.
         text = " ".join(redact_secrets(value).split())
-        if len(text) > MAX_FIELD_CHARS:
-            half = MAX_FIELD_CHARS // 2
-            text = text[:half] + " ... (cut) ... " + text[-half:]
-        return _without_tag(text, "</untrusted-evidence>")
+        return _without_tag(_keep_both_ends(text), "</untrusted-evidence>")
 
     lines = [
         f"severity: {field(incident.severity)}",
