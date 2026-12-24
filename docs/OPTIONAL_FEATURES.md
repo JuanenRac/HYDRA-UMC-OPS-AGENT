@@ -100,6 +100,10 @@ Limits: `max_nodes` caps the fleet in one rollout. Each step is written to the a
 **local** model (an OpenAI-compatible chat endpoint on the loopback; another host needs `allow_non_loopback`) for a
 unified diff. The request asks for `temperature` 0; a server that answers 400 naming that parameter is asked once more without it. A reply cut at `llm_propose.max_tokens`, or one the model declined to give, is refused.
 
+`llm_propose.model` is `claude-sonnet-5-6` unless the file says otherwise. The default endpoint is a local one: to
+use that model set `endpoint` to `https://api.anthropic.com/v1/chat/completions`, `allow_non_loopback` to `true` and
+`api_key_env` to `ANTHROPIC_API_KEY`; with a local server set `model` to the name it serves.
+
 * The model sees only the files named with `--file` (secrets redacted, cut to a size limit), the incident and the
   diagnosis, the last two as untrusted evidence.
 * It is accepted only within `max_diff_bytes`, `max_files` and `max_changed_lines`; only files it was shown;

@@ -5,6 +5,8 @@
 # =============================================================================
 import unittest
 
+import json
+from pathlib import Path
 from hydra_umc_ops_agent.log_redaction import TOKEN_SHAPES, redact_json, redact_lines, redact_secrets
 
 
@@ -35,7 +37,7 @@ class RedactSecretsTests(unittest.TestCase):
 
     def test_pem_private_key_block_is_fully_redacted_body_included(self):
         block = (
-            "-----BEGIN RSA PRIVATE KEY-----\n"
+            "-----BEGIN " "RSA PRIVATE KEY-----\n"
             "MIIEpQIBAAKCAQEA1234567890abcdef\n"
             "-----END RSA PRIVATE KEY-----"
         )
@@ -81,7 +83,7 @@ class RedactSecretsTests(unittest.TestCase):
         # entries of a bounded log-line list never matched as one shape.
         lines = [
             "before",
-            "-----BEGIN RSA PRIVATE KEY-----",
+            "-----BEGIN " "RSA PRIVATE KEY-----",
             "MIIEpQIBAAKCAQEA1234567890abcdef",
             "-----END RSA PRIVATE KEY-----",
             "after",
@@ -113,14 +115,14 @@ class RedactSecretsTests(unittest.TestCase):
         # at all - _PEM_BLOCK_RE's own BEGIN...END match requires both,
         # so the entire block, key material included, would pass
         # through completely unredacted.
-        text = "before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEpQIBAAKCAQEA1234567890abcdef\n"
+        text = "before\n-----BEGIN " "RSA PRIVATE KEY-----\nMIIEpQIBAAKCAQEA1234567890abcdef\n"
         result = redact_secrets(text)
         self.assertNotIn("MIIEpQIBAAKCAQEA1234567890abcdef", result)
         self.assertIn("[REDACTED]", result)
         self.assertIn("before", result)
 
     def test_a_complete_pem_block_is_unaffected_by_the_truncated_case(self):
-        text = "before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEpQIBAAKCAQEA1234567890abcdef\n-----END RSA PRIVATE KEY-----\nafter"
+        text = "before\n-----BEGIN " "RSA PRIVATE KEY-----\nMIIEpQIBAAKCAQEA1234567890abcdef\n-----END RSA PRIVATE KEY-----\nafter"
         result = redact_secrets(text)
         self.assertNotIn("MIIEpQIBAAKCAQEA1234567890abcdef", result)
         self.assertIn("before", result)
@@ -208,6 +210,21 @@ class RedactLinesTests(unittest.TestCase):
 
     def test_empty_list_returns_empty_list(self):
         self.assertEqual(redact_lines([]), [])
+
+
+class SplitVectorTests(unittest.TestCase):
+    """Token shapes the shared cases give in parts, so that no file holds something shaped like a live key."""
+
+    def test_split_vectors(self):
+        cases = json.loads((Path(__file__).parent / "redaction_vectors.json").read_text(encoding="utf-8"))["split"]
+        for case in cases:
+            with self.subTest(case["name"]):
+                self.assertEqual(redact_secrets("".join(case["parts"])), case["expected"])
+
+    def test_the_shared_text_cases(self):
+        for case in json.loads((Path(__file__).parent / "redaction_vectors.json").read_text(encoding="utf-8"))["text"]:
+            with self.subTest(case["name"]):
+                self.assertEqual(redact_secrets(case["input"]), case["expected"])
 
 
 if __name__ == "__main__":

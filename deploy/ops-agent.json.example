@@ -64,7 +64,7 @@
   "llm_propose": {
     "enabled": false,
     "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
-    "model": "",
+    "model": "claude-sonnet-5-6",
     "allow_non_loopback": false,
     "api_key_env": null,
     "timeout_seconds": 120,

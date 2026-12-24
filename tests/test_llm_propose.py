@@ -111,7 +111,7 @@ class DraftTests(unittest.TestCase):
         with self.assertRaises(ProposalGenerationError):
             self.draft(GOOD_DIFF, config=LlmProposeConfig(model="m"))
         with self.assertRaises(ProposalGenerationError):
-            self.draft(GOOD_DIFF, config=LlmProposeConfig(enabled=True))
+            self.draft(GOOD_DIFF, config=LlmProposeConfig(enabled=True, model=""))
         with self.assertRaises(ProposalGenerationError):
             self.draft(ProviderRequestError("down"))
         with self.assertRaises(ProposalGenerationError):
@@ -226,6 +226,10 @@ class ExtractAndProviderTests(unittest.TestCase):
             provider = LocalLlmProvider(LlmProposeConfig(), opener=lambda request, timeout=None, answer=answer: io.BytesIO(json.dumps(answer).encode()))
             with self.assertRaisesRegex(ProviderResponseError, "declined"):
                 provider.complete(system_prompt="s", user_prompt="u", model="m", max_tokens=64)
+
+    def test_the_default_model_is_set_and_the_feature_stays_off(self):
+        config = LlmProposeConfig()
+        self.assertEqual((config.model, config.enabled, config.allow_non_loopback), ("claude-sonnet-5-6", False, False))
 
 
 if __name__ == "__main__":
