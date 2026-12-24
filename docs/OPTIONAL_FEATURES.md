@@ -98,7 +98,7 @@ Limits: `max_nodes` caps the fleet in one rollout. Each step is written to the a
 
 `control propose-from-diagnosis SNAPSHOT --incident-id ID --project-name P --live-root DIR --file PATH ...` asks a
 **local** model (an OpenAI-compatible chat endpoint on the loopback; another host needs `allow_non_loopback`) for a
-unified diff.
+unified diff. The request asks for `temperature` 0; a server that answers 400 naming that parameter is asked once more without it. A reply cut at `llm_propose.max_tokens`, or one the model declined to give, is refused.
 
 * The model sees only the files named with `--file` (secrets redacted, cut to a size limit), the incident and the
   diagnosis, the last two as untrusted evidence.

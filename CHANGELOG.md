@@ -10,6 +10,12 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A declined answer of the chat endpoint is reported as such:** a reply with `finish_reason` `content_filter` was reported as empty, or used when it held some text. It is now refused and named.
+
+- **A drafted proposal whose reply was cut at the token limit is refused:** the reply of the chat endpoint was used whatever its `finish_reason`, so a diff cut between two hunks could apply and be stored as a proposal holding only part of the fix.
+
+- **A drafted proposal works with models that take no temperature:** `control propose-from-diagnosis` always sent `temperature: 0`, which some hosted models refuse with a 400. That refusal is now followed by one request without the parameter, and a refused request reports its HTTP status.
+
 - **The Anthropic diagnosis works with models that think before answering:** only the first content block was read, so an answer that began with a thinking block ended in `response content block had no text`. All the text blocks are read, a refusal and an answer cut at the token limit are reported, and the limit is 4096 tokens.
 
 - **An infinite disk size or an unusable backup pattern no longer crashes the host readings:** a size that is infinity raised an `OverflowError` out of `edge collect`, and a `backup_pattern` that is absolute or has no content raised `NotImplementedError` or `ValueError`. Both are now reported as an unreadable reading, like any other failure of the machine.
