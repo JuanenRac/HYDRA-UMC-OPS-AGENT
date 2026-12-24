@@ -76,6 +76,16 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
 _open_url = urllib.request.build_opener(_NoRedirects()).open
 
 
+def _refuses_temperature(error: urllib.error.HTTPError) -> bool:
+    """A 400 that names `temperature`: some hosted models take no sampling parameter."""
+    if error.code != 400:
+        return False
+    try:
+        return b"temperature" in error.read(4096)
+    except OSError:
+        return False
+
+
 class ProposalGenerationError(RuntimeError):
     """The model's draft was refused; nothing was stored."""
 
@@ -100,26 +110,43 @@ class LocalLlmProvider:
         self._config = config
         self._open = opener or _open_url
 
+    def _post(self, payload: dict[str, Any], headers: dict[str, str]) -> Any:
+        body = json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(self._config.endpoint, data=body, headers=headers, method="POST")
+        with self._open(request, timeout=self._config.timeout_seconds) as response:
+            return json.loads(response.read().decode("utf-8"))
+
     def complete(self, *, system_prompt: str, user_prompt: str, model: str, max_tokens: int) -> str:
-        body = json.dumps({
+        payload = {
             "model": model, "max_tokens": max_tokens, "temperature": 0,
             "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
-        }).encode("utf-8")
+        }
         headers = {"Content-Type": "application/json"}
         if self._config.api_key_env and os.environ.get(self._config.api_key_env):
             headers["Authorization"] = f"Bearer {os.environ[self._config.api_key_env]}"
-        request = urllib.request.Request(self._config.endpoint, data=body, headers=headers, method="POST")
         try:
-            with self._open(request, timeout=self._config.timeout_seconds) as response:
-                document = json.loads(response.read().decode("utf-8"))
+            try:
+                document = self._post(payload, headers)
+            except urllib.error.HTTPError as exc:
+                if not _refuses_temperature(exc):
+                    raise
+                del payload["temperature"]
+                document = self._post(payload, headers)
+        except urllib.error.HTTPError as exc:
+            raise ProviderRequestError(f"the request to the local model failed: HTTP {exc.code}") from exc
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
             raise ProviderRequestError(f"the request to the local model failed: {exc.__class__.__name__}") from exc
         except ValueError as exc:
             raise ProviderResponseError("the local model did not answer with JSON") from exc
         try:
             text = document["choices"][0]["message"]["content"]
+            finish = document["choices"][0].get("finish_reason")
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderResponseError("the local model's reply has no message content") from exc
+        if finish == "content_filter":  # whatever was written before the model stopped is not a draft
+            raise ProviderResponseError("the model declined to answer (finish_reason content_filter)")
+        if finish == "length":  # a diff cut between two hunks still applies: half a fix must not become a proposal
+            raise ProviderResponseError("the local model's reply was cut at llm_propose.max_tokens")
         if not isinstance(text, str) or not text.strip():
             raise ProviderResponseError("the local model's reply is empty")
         return text

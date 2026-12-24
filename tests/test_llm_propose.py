@@ -4,9 +4,11 @@
 # GPL-3.0-or-later - see LICENSE
 # =============================================================================
 """A model drafts a diff: the bounds on what it is shown and what is accepted back, and that the result is only ever a pending, marked proposal."""
+import io
 import json
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 from _approvals import SIGNING_KEY
@@ -125,9 +127,10 @@ class DraftTests(unittest.TestCase):
             self.draft(GOOD_DIFF, policy=parse_policy({"projects": {"other": {"build_test_commands": [["a"]]}}}))
 
     def test_context_files_are_checked_and_redacted(self):
-        (self.live / "app.env").write_text("TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\nname=x\n", encoding="utf-8")
+        sample = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"  # assembled: no token-shaped literal in the file
+        (self.live / "app.env").write_text(f"TOKEN={sample}\nname=x\n", encoding="utf-8")
         text = collect_context(self.live, ["app.env"])["app.env"]
-        self.assertNotIn("ghp_abcdefghijklmnopqrstuvwxyz0123456789", text)
+        self.assertNotIn(sample, text)
         for bad in (["../outside.txt"], ["missing.txt"], [], ["tools/x.py"], ["build.sh"]):
             with self.assertRaises(ProposalGenerationError, msg=str(bad)):
                 collect_context(self.live, bad)
@@ -183,6 +186,46 @@ class ExtractAndProviderTests(unittest.TestCase):
         bad = LocalLlmProvider(LlmProposeConfig(), opener=lambda request, timeout=None: Response(b"{}"))
         with self.assertRaises(ProviderResponseError):
             bad.complete(system_prompt="s", user_prompt="u", model="m", max_tokens=64)
+
+    def test_a_model_that_takes_no_temperature_is_asked_again_without_it(self):
+        bodies = []
+
+        def opener(request, timeout=None):
+            bodies.append(json.loads(request.data))
+            if "temperature" in bodies[-1]:
+                detail = b'{"error": {"message": "`temperature` is deprecated for this model."}}'
+                raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", None, io.BytesIO(detail))
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": "NONE"}}]}).encode())
+
+        provider = LocalLlmProvider(LlmProposeConfig(), opener=opener)
+        self.assertEqual(provider.complete(system_prompt="s", user_prompt="u", model="m", max_tokens=64), "NONE")
+        self.assertEqual([body.get("temperature") for body in bodies], [0, None])
+
+    def test_any_other_refusal_is_not_repeated_and_names_the_status(self):
+        for status, detail in ((400, b"unknown model"), (401, b"temperature"), (500, b"temperature")):
+            calls = []
+
+            def opener(request, timeout=None, status=status, detail=detail, calls=calls):
+                calls.append(request)
+                raise urllib.error.HTTPError(request.full_url, status, "no", None, io.BytesIO(detail))
+
+            provider = LocalLlmProvider(LlmProposeConfig(), opener=opener)
+            with self.assertRaisesRegex(ProviderRequestError, f"HTTP {status}"):
+                provider.complete(system_prompt="s", user_prompt="u", model="m", max_tokens=64)
+            self.assertEqual(len(calls), 1)
+
+    def test_a_reply_cut_at_the_token_limit_is_refused_even_with_text(self):
+        answer = {"choices": [{"message": {"content": GOOD_DIFF}, "finish_reason": "length"}]}
+        provider = LocalLlmProvider(LlmProposeConfig(), opener=lambda request, timeout=None: io.BytesIO(json.dumps(answer).encode()))
+        with self.assertRaisesRegex(ProviderResponseError, "max_tokens"):
+            provider.complete(system_prompt="s", user_prompt="u", model="m", max_tokens=64)
+
+    def test_a_declined_reply_is_said_as_such(self):
+        for content in (None, GOOD_DIFF):
+            answer = {"choices": [{"message": {"content": content}, "finish_reason": "content_filter"}]}
+            provider = LocalLlmProvider(LlmProposeConfig(), opener=lambda request, timeout=None, answer=answer: io.BytesIO(json.dumps(answer).encode()))
+            with self.assertRaisesRegex(ProviderResponseError, "declined"):
+                provider.complete(system_prompt="s", user_prompt="u", model="m", max_tokens=64)
 
 
 if __name__ == "__main__":
