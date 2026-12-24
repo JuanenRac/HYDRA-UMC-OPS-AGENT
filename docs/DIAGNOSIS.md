@@ -37,7 +37,7 @@ ship out of the box:
 
 | Provider | CLI value | Optional extra | Credential env var | Default model |
 |---|---|---|---|---|
-| Anthropic | `--provider anthropic` (default) | `pip install -e ".[ai-anthropic]"` | `ANTHROPIC_API_KEY` | `claude-sonnet-5` (override with `--model` or `OPS_AGENT_ANTHROPIC_MODEL`) |
+| Anthropic | `--provider anthropic` (default) | `pip install -e ".[ai-anthropic]"` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6` (override with `--model` or `OPS_AGENT_ANTHROPIC_MODEL`) |
 | OpenAI | `--provider openai` | `pip install -e ".[ai-openai]"` | `OPENAI_API_KEY` | `gpt-4o-mini` |
 
 To check that the default model id exists for your account before relying on it, list the models the provider offers and compare:
@@ -86,18 +86,11 @@ rather than trusting that every upstream caller was diligent.
 
 ## Real, honest limits of this delivery
 
-- No real end-to-end call against a live Anthropic or OpenAI API has
-  been exercised during this project's own development (no API key was
-  available in that session) - the request-construction, response-
-  parsing, and every failure/degradation path (missing key, package not
-  installed, provider error, malformed response) ARE real and tested
-  against a fake provider, but a live call is still a real, separate
-  verification an operator with a key should do once.
-- There is no retry/backoff around the real provider call - a
-  transient failure surfaces immediately as `ProviderRequestError`
-  rather than being silently retried. Given this delivery's own
-  low-frequency, human-triggered usage pattern (one incident, one
-  explicit CLI invocation), that is an acceptable, honest simplification
-  for now rather than an oversight.
+- The Anthropic provider has been run against the live API with invented
+  incident data. The OpenAI provider has not been run against a live API:
+  it is tested against a double of its package.
+- The provider's own SDK retries a transient failure twice, with a 60
+  second timeout per request; what still fails surfaces as
+  `ProviderRequestError`. There is no other retry or fallback model.
 - No caching exists - re-running `control diagnose` on the same
   incident makes a new real API call every time.

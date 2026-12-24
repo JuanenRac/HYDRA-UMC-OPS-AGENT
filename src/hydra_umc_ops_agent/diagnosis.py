@@ -49,13 +49,14 @@ from typing import Protocol
 from .incident import MaintenanceIncident
 from .log_redaction import redact_secrets
 
-DEFAULT_MAX_TOKENS = 1024
+# The current models think before they answer and those tokens count against the limit; only what is used is billed.
+DEFAULT_MAX_TOKENS = 4096
 
 # One sensible default model per built-in provider, used only when the
 # caller does not pass `model` explicitly - always overridable, never a
 # silent, hidden choice.
 DEFAULT_MODELS = {
-    "anthropic": "claude-sonnet-5",
+    "anthropic": "claude-sonnet-5-6",
     "openai": "gpt-4o-mini",
 }
 
@@ -176,13 +177,20 @@ class AnthropicProvider:
             )
         except Exception as exc:  # the real SDK's own APIError/APIConnectionError/etc. hierarchy
             raise ProviderRequestError(f"the request to Anthropic failed: {exc}") from exc
+        stop_reason = getattr(response, "stop_reason", None)
+        if stop_reason == "refusal":  # whatever was written before the model stopped is not a diagnosis
+            raise ProviderResponseError("Anthropic's model declined to answer (stop_reason refusal)")
         content = getattr(response, "content", None)
         if not content:
             raise ProviderResponseError("Anthropic's response had no content blocks")
-        text = getattr(content[0], "text", None)
+        # A model that thinks puts its thinking block first: only the text blocks are the answer.
+        text = "".join(str(getattr(block, "text", "") or "") for block in content if getattr(block, "type", "text") == "text")
+        cut = stop_reason == "max_tokens"
         if not text:
-            raise ProviderResponseError("Anthropic's response content block had no text")
-        return str(text)
+            raise ProviderResponseError(
+                "Anthropic's response content had no text" + (" (it reached max_tokens first)" if cut else "")
+            )
+        return text + ("\n[cut: the answer reached max_tokens]" if cut else "")
 
 
 class OpenAIProvider:
