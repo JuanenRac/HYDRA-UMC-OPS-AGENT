@@ -228,10 +228,16 @@ class OpenAIProvider:
         choices = getattr(response, "choices", None)
         if not choices:
             raise ProviderResponseError("OpenAI's response had no choices")
+        finish = getattr(choices[0], "finish_reason", None)
+        if finish == "content_filter":  # whatever was written before the model stopped is not a diagnosis
+            raise ProviderResponseError("OpenAI's model declined to answer (finish_reason content_filter)")
+        cut = finish == "length"
         text = getattr(choices[0].message, "content", None) if hasattr(choices[0], "message") else None
         if not text:
-            raise ProviderResponseError("OpenAI's response choice had no message content")
-        return str(text)
+            raise ProviderResponseError(
+                "OpenAI's response choice had no message content" + (" (it reached max_tokens first)" if cut else "")
+            )
+        return str(text) + ("\n[cut: the answer reached max_tokens]" if cut else "")
 
 
 _BUILTIN_PROVIDERS = {
