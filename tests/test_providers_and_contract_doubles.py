@@ -164,6 +164,20 @@ class OpenAIProviderTests(unittest.TestCase):
                 with self.assertRaises(ProviderResponseError, msg=repr(choices)):
                     OpenAIProvider(api_key="k").complete(**CALL)
 
+    def _complete(self, finish_reason, content):
+        choice = types.SimpleNamespace(finish_reason=finish_reason, message=types.SimpleNamespace(content=content))
+        with mock.patch.dict(sys.modules, {"openai": _openai_double([choice])}):
+            return OpenAIProvider(api_key="k").complete(**CALL)
+
+    def test_a_cut_answer_says_so(self):
+        self.assertEqual(self._complete("length", "half"), "half\n[cut: the answer reached max_tokens]")
+        with self.assertRaisesRegex(ProviderResponseError, "reached max_tokens"):
+            self._complete("length", "")
+
+    def test_a_declined_answer_is_not_a_diagnosis(self):
+        with self.assertRaisesRegex(ProviderResponseError, "declined"):
+            self._complete("content_filter", "half")
+
 
 class ModelResolutionTests(unittest.TestCase):
     def test_a_custom_provider_with_no_default_model_needs_one_to_be_named(self):
