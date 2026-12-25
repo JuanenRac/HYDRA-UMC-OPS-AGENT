@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.8] - Better diagnoses, proposals and secret redaction
+
 ### Added
 
 - **Tests for the edges of the host readings:** exact thresholds of disk, temperature and backups, a final newline or a text that is not a number in the thermal file, every bit of `vcgencmd get_throttled`, a failing or timed-out `vcgencmd`, a backup file from the future, a path that is a file and the shape of `to_dict`.
