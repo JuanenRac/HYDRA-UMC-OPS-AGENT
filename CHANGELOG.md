@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A diagnosis keeps to its length:** the models went over the 200 words asked for in most answers; they are now given a shape and a lower figure (three short paragraphs, 150 words).
 - **A diagnosis from the OpenAI provider says when it was cut or declined:** an answer stopped at the token limit was returned as if it were complete; it now ends in a note that says it was cut, a reply with `finish_reason` `content_filter` is refused, and an empty reply that reached the limit says so.
 
 ## [0.2.8] - Better diagnoses, proposals and secret redaction
