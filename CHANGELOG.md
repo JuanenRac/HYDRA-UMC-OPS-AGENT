@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- READMEs: the safety note says which real machines motion commands have moved (a 3D printer and a pick and place machine, not a CNC or a laser).
+
 ### Fixed
 
 - **A diagnosis from the OpenAI provider says when it was cut or declined:** an answer stopped at the token limit was returned as if it were complete; it now ends in a note that says it was cut, a reply with `finish_reason` `content_filter` is refused, and an empty reply that reached the limit says so.
