@@ -137,7 +137,7 @@ class FullIncidentLifecycleTests(unittest.TestCase):
         self.assertEqual(proposal["incidentId"], incident_id)
 
         # 4. Aprobacion.
-        exit_code = main(["control", "approve", str(proposal_file), "--approved-by", "Juan Enrique", "--key", self.key_path, "--any-commit", "--yes"])
+        exit_code = main(["control", "approve", str(proposal_file), "--approved-by", "Jane Operator", "--key", self.key_path, "--any-commit", "--yes"])
         self.assertEqual(exit_code, 0)
         self.assertEqual(json.loads(proposal_file.read_text(encoding="utf-8"))["status"], "approved")
 
@@ -194,7 +194,7 @@ class FullIncidentLifecycleTests(unittest.TestCase):
             "--project-name", "broken-project", "--description", "typo'd field name",
             "--diff-file", str(diff_file), "--rationale", "x", "--out", str(proposal_file),
         ])
-        main(["control", "approve", str(proposal_file), "--approved-by", "Juan Enrique", "--key", self.key_path, "--any-commit", "--yes"])
+        main(["control", "approve", str(proposal_file), "--approved-by", "Jane Operator", "--key", self.key_path, "--any-commit", "--yes"])
 
         deploy_result_file = self.root / "deploy-result.json"
         exit_code = main([
