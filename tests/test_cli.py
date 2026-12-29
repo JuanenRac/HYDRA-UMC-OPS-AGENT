@@ -235,11 +235,11 @@ class Delivery345CliTests(unittest.TestCase):
         proposal = json.loads(proposal_file.read_text(encoding="utf-8"))
         self.assertEqual(proposal["status"], "pending")
 
-        exit_code = main(["control", "approve", str(proposal_file), "--approved-by", "Juan Enrique", "--key", self.key_path, "--any-commit", "--yes"])
+        exit_code = main(["control", "approve", str(proposal_file), "--approved-by", "Jane Operator", "--key", self.key_path, "--any-commit", "--yes"])
         self.assertEqual(exit_code, 0)
         approved = json.loads(proposal_file.read_text(encoding="utf-8"))
         self.assertEqual(approved["status"], "approved")
-        self.assertEqual(approved["decidedBy"], "Juan Enrique")
+        self.assertEqual(approved["decidedBy"], "Jane Operator")
 
     def test_reject_writes_a_real_rejected_status(self):
         snapshot_file, incident_id = self._real_incident_snapshot()
@@ -252,7 +252,7 @@ class Delivery345CliTests(unittest.TestCase):
             "--rationale", "x", "--out", str(proposal_file),
         ])
 
-        exit_code = main(["control", "reject", str(proposal_file), "--rejected-by", "Juan Enrique", "--reason", "too risky"])
+        exit_code = main(["control", "reject", str(proposal_file), "--rejected-by", "Jane Operator", "--reason", "too risky"])
         self.assertEqual(exit_code, 0)
         rejected = json.loads(proposal_file.read_text(encoding="utf-8"))
         self.assertEqual(rejected["status"], "rejected")
@@ -286,7 +286,7 @@ class Delivery345CliTests(unittest.TestCase):
                 incident_id="inc-x", correlation_id="corr-x", project_name="test-project",
                 description="raise retries", diff=_REAL_DIFF, rationale="fixes the flaky check",
             ),
-            approved_by="Juan Enrique", signing_key=SIGNING_KEY,
+            approved_by="Jane Operator", signing_key=SIGNING_KEY,
         )
         save_proposal(proposal, proposal_file)
 

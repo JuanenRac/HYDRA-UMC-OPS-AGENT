@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 
 SIGNING_KEY = ed25519.Ed25519PrivateKey.generate()
 PUBLIC_KEY = SIGNING_KEY.public_key()
-NAMES = ("Test Approver", "Someone", "Juan Enrique", "Juan", "A", "B", "Approver")
+NAMES = ("Test Approver", "Someone", "Jane Operator", "Alex", "A", "B", "Approver")
 APPROVERS = {name: PUBLIC_KEY for name in NAMES}
 
 

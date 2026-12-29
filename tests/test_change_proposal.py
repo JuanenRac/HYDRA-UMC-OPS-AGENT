@@ -70,9 +70,9 @@ class ProposeChangeTests(unittest.TestCase):
 class ApproveRejectTests(unittest.TestCase):
     def test_approve_transitions_to_approved_with_a_real_approver(self):
         proposal = _make_proposal()
-        approved = approve_change(proposal, approved_by="Juan Enrique", signing_key=SIGNING_KEY)
+        approved = approve_change(proposal, approved_by="Jane Operator", signing_key=SIGNING_KEY)
         self.assertEqual(approved.status, STATUS_APPROVED)
-        self.assertEqual(approved.decided_by, "Juan Enrique")
+        self.assertEqual(approved.decided_by, "Jane Operator")
         self.assertIsNotNone(approved.decided_at)
         # the original object is untouched - immutability is real, not just documented
         self.assertEqual(proposal.status, STATUS_PENDING)
@@ -83,7 +83,7 @@ class ApproveRejectTests(unittest.TestCase):
             approve_change(proposal, approved_by="   ", signing_key=SIGNING_KEY)
 
     def test_approve_stamps_a_real_content_digest(self):
-        approved = approve_change(_make_proposal(), approved_by="Juan Enrique", signing_key=SIGNING_KEY)
+        approved = approve_change(_make_proposal(), approved_by="Jane Operator", signing_key=SIGNING_KEY)
         self.assertIsNotNone(approved.approved_content_digest)
         approved.verify_approval_content()  # must not raise
 
@@ -95,14 +95,14 @@ class ApproveRejectTests(unittest.TestCase):
         # untouched would let deploy_canary() apply completely
         # different content than what was actually reviewed.
         from dataclasses import replace as _replace
-        approved = approve_change(_make_proposal(), approved_by="Juan Enrique", signing_key=SIGNING_KEY)
+        approved = approve_change(_make_proposal(), approved_by="Jane Operator", signing_key=SIGNING_KEY)
         tampered = _replace(approved, diff=_REAL_DIFF.replace("3", "999"))
         with self.assertRaises(ChangeProposalError):
             tampered.verify_approval_content()
 
     def test_editing_the_project_name_after_approval_invalidates_it(self):
         from dataclasses import replace as _replace
-        approved = approve_change(_make_proposal(), approved_by="Juan Enrique", signing_key=SIGNING_KEY)
+        approved = approve_change(_make_proposal(), approved_by="Jane Operator", signing_key=SIGNING_KEY)
         tampered = _replace(approved, project_name="A-COMPLETELY-DIFFERENT-PROJECT")
         with self.assertRaises(ChangeProposalError):
             tampered.verify_approval_content()
@@ -119,7 +119,7 @@ class ApproveRejectTests(unittest.TestCase):
 
     def test_reject_transitions_to_rejected_with_a_real_reason(self):
         proposal = _make_proposal()
-        rejected = reject_change(proposal, rejected_by="Juan Enrique", reason="risk too high without more evidence")
+        rejected = reject_change(proposal, rejected_by="Jane Operator", reason="risk too high without more evidence")
         self.assertEqual(rejected.status, STATUS_REJECTED)
         self.assertEqual(rejected.decision_reason, "risk too high without more evidence")
 
@@ -140,7 +140,7 @@ class ApproveRejectTests(unittest.TestCase):
 
 class SerializationTests(unittest.TestCase):
     def test_round_trip_to_dict_from_dict(self):
-        proposal = approve_change(_make_proposal(), approved_by="Juan", signing_key=SIGNING_KEY)
+        proposal = approve_change(_make_proposal(), approved_by="Alex", signing_key=SIGNING_KEY)
         restored = type(proposal).from_dict(proposal.to_dict())
         self.assertEqual(restored, proposal)
 
