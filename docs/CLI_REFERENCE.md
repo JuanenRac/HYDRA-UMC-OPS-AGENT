@@ -204,7 +204,7 @@ hydra-umc-ops-agent control deploy-canary proposal.json \
 |---|---|
 | `--approvers` | Registry of approvers' public keys (default: `OPS_AGENT_APPROVERS`). Without one nothing can be verified and the command refuses. |
 | `--build-env-allow` | An environment variable the build-test command may see (repeatable). It gets a minimal environment otherwise: no API keys, tokens or agent sockets. |
-| `--service-unit` | The systemd unit that runs from the checkout: stopped before the swap, started after it. |
+| `--service-unit` | The systemd unit that runs from the checkout: stopped before the swap, started after it. A unit whose working directory and program are elsewhere is refused, because restarting it would not apply the change. |
 | `--health-url` | Health URL (default: `OPS_AGENT_HEALTH_URL`) the promoted checkout must answer healthy within `--health-timeout`; otherwise the previous checkout is put back. With only `--service-unit`, `systemctl is-active` is the check. |
 | `--audit-journal` | Audit journal file (default: a hidden `.hydra_umc_ops_agent_audit.jsonl` next to the checkout). |
 | `--keep-local-commit` | Leave the change in the checkout as a local commit. By default there is no local commit: the change stays in the working tree, is kept as a patch file next to the checkout and the checkout can still fast-forward to upstream. |
@@ -222,11 +222,13 @@ extra is installed.
 
 Drops a canary that was deployed without a local commit: the files it changed go back to what the checkout commit holds, the files it created are removed, and the next canary may run. Until then another `deploy-canary` against the same checkout is refused, because it would replace the pending change without knowing it.
 
-## `control rollback --live-root <path> [--backup <path>]`
+## `control rollback --live-root <path> [--backup <path>] [--service-unit U] [--health-url U]`
 
 Puts the newest (or the named) `<name>.backup-<id>` back in place of the live
 checkout; the checkout it replaces is kept as `<name>.rolledback-<id>`.
-Nothing is deleted. Written to the audit journal.
+Nothing is deleted. Written to the audit journal. What the program saved since the deploy stays in the `.rolledback-<id>` folder.
+
+With `--service-unit` the service is stopped before the swap, started after it and checked (`--health-url`, or `systemctl is-active`). Without it nothing is restarted: restart whatever runs from the checkout.
 
 ## `control prune-backups --live-root <path> [--keep N] [--dry-run]`
 

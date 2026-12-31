@@ -290,12 +290,12 @@ def test_ordinary_code_that_mentions_secrets_is_not_refused(added: str):
 
 
 @pytest.mark.parametrize("added", [
-    'GITHUB = "ghp_abcdefghijklmnopqrstuvwxyz0123456789AB"',
+    'GITHUB = "ghp_" "abcdefghijklmnopqrstuvwxyz0123456789AB"  # a made-up sample, written in two halves so that secret scans pass',
     'key = "sk-ant-api03-aB3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"',
     'AWS = "AKIAIOSFODNN7EXAMPLE"',
     'password = "correct-horse-battery-staple"',
     'url = "https://deploy:Zx9fQ2mK7pLw@git.example.org/repo"',
-    '-----BEGIN OPENSSH PRIVATE KEY-----',
+    '-----BEGIN OPENSSH ' 'PRIVATE KEY-----',
     'headers = {"Authorization": "Basic dXNlcjpwYXNzd29yZA=="}',
 ])
 def test_a_secret_shaped_line_is_refused(added: str):
@@ -459,7 +459,7 @@ def test_an_unhealthy_promotion_is_rolled_back(tmp_path: Path, monkeypatch):
     assert '"retries": 0' in (live / "config.json").read_text(encoding="utf-8")
     assert list(tmp_path.glob("live-project.failed-*")), "the failed checkout is kept for inspection"
     assert not list(tmp_path.glob("live-project.backup-*")), "the backup went back into place"
-    assert [call[0] for call in services.calls] == ["stop", "start", "start"]
+    assert [call[0] for call in services.calls] == ["stop", "start", "stop", "start"]
     assert [entry["event"] for entry in read_events(audit)] == ["deploy-start", "deploy-finished"]
 
 

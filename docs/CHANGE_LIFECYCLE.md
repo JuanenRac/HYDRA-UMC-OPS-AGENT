@@ -132,8 +132,9 @@ atomic-by-verification pattern:
 7. **Health** (with `--service-unit` and/or `--health-url`) - the service is
    started and the health URL (or `systemctl is-active`) must answer
    healthy within `--health-timeout`. If it does not, the previous checkout
-   is put back (the failed one is kept as `<name>.failed-<id>`), the
-   service is started again, and the result is `promoted=false`,
+   is put back (the failed one is kept as `<name>.failed-<id>`), with the
+   service stopped first so it cannot keep the failed program loaded, then
+   started and checked again, and the result is `promoted=false`,
    `stageReached="rolled_back"`.
 
 `CanaryDeployResult.stage_reached` always tells you exactly how far a

@@ -15,6 +15,11 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A deploy on several nodes waits for each node:** the request for a deploy or a rollback has its own, long, time limit instead of the 10 seconds of a short one.
+- **`control rollback` and the remote rollback restart and check the service** (`--service-unit`, `--health-url`), and undo the first rename when the second fails.
+- **A disk or permission error during the swap no longer leaves the service stopped or the folder missing.**
+- **Going back to the previous version stops the service first:** `start` on a running unit left the failed program loaded. The result says when the previous version is not healthy either.
+- **A canary is refused when its service does not run from the folder being changed:** restarting an installed copy brought the old program back and reported the change as promoted.
 - **A diagnosis from the OpenAI provider says when it was cut or declined:** an answer stopped at the token limit was returned as if it were complete; it now ends in a note that says it was cut, a reply with `finish_reason` `content_filter` is refused, and an empty reply that reached the limit says so.
 
 ## [0.2.8] - Better diagnoses, proposals and secret redaction

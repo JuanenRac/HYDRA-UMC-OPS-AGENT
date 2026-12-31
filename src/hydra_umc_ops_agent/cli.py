@@ -481,12 +481,14 @@ def _cmd_control_verify(args: argparse.Namespace) -> int:
 def _cmd_control_rollback(args: argparse.Namespace) -> int:
     live_root = Path(args.live_root)
     try:
-        used = rollback_deploy(live_root, Path(args.backup) if args.backup else None)
+        used = rollback_deploy(live_root, Path(args.backup) if args.backup else None, service_unit=args.service_unit, health_url=args.health_url)
     except CanaryDeployError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     _record(args, live_root.parent, "rollback", {"liveRoot": str(live_root), "backup": str(used)})
-    print(f"Rolled {live_root} back to {used}. The checkout it replaced was kept beside it as {live_root.name}.rolledback-*.")
+    print(f"Rolled {live_root} back to {used}. The checkout it replaced was kept beside it as {live_root.name}.rolledback-*, with whatever it saved since the deploy.")
+    if not args.service_unit:
+        print("No service was restarted: restart whatever runs from this checkout (or give --service-unit).")
     return 0
 
 
@@ -643,6 +645,8 @@ def build_parser() -> argparse.ArgumentParser:
     rollback.add_argument("--live-root", required=True, help="The live checkout.")
     rollback.add_argument("--backup", help="Which backup to restore (default: the newest).")
     rollback.add_argument("--audit-journal", help="Audit journal file (default: a hidden file next to the checkout).")
+    rollback.add_argument("--service-unit", help="The systemd unit that runs from the checkout: stopped before the swap, started and checked after it.")
+    rollback.add_argument("--health-url", help="Health URL the restored checkout must answer healthy (with --service-unit).")
     rollback.set_defaults(func=_cmd_control_rollback)
 
     prune = control_sub.add_parser("prune-backups", help="Remove old .backup-xxxxxxxx folders of a checkout, keeping the newest few.")

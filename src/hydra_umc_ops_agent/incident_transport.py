@@ -415,7 +415,7 @@ class RemoteNode:
     """One edge node as the control role sees it: sends signed requests, accepts only signed, fresh, addressed replies."""
 
     def __init__(self, name: str, url: str, local_node: str, registry: NodeRegistry, *, policy: TransportPolicy | None = None,
-                 timeout_s: float = 10.0, opener: Callable[..., Any] | None = None, clock: Callable[[], float] = time.time) -> None:
+                 timeout_s: float = 10.0, long_timeout_s: float = 900.0, opener: Callable[..., Any] | None = None, clock: Callable[[], float] = time.time) -> None:
         for node in (name, local_node):
             if not registry.is_registered(node):
                 raise TransportError("unknown-identity", f"{node!r} is not in the node registry")
@@ -425,6 +425,8 @@ class RemoteNode:
         self.registry = registry
         self.policy = policy or TransportPolicy()
         self.timeout_s = timeout_s
+        #: A deploy builds and checks, a rollback restarts: the edge answers when it is done, not within the time of a short request.
+        self.long_timeout_s = max(long_timeout_s, timeout_s)
         self._open = opener or urllib.request.urlopen
         self._clock = clock
         self._state = VerifierState()
@@ -436,8 +438,9 @@ class RemoteNode:
         body = json.dumps(message.signed(self.registry.secret_for(self.local_node) or "").to_dict()).encode("utf-8")
         request = urllib.request.Request(self.url + "/v1/message", data=body, method="POST",
                                          headers={"Content-Type": "application/json", NODE_HEADER: self.local_node})
+        timeout = self.long_timeout_s if operation in ("deploy", "rollback") else self.timeout_s
         try:
-            with self._open(request, timeout=self.timeout_s) as response:
+            with self._open(request, timeout=timeout) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
             raw = exc.read()

@@ -269,7 +269,8 @@ def _remote(args: argparse.Namespace, config: AgentConfig) -> RemoteNode:
     if not config.transport.registry_file:
         raise TransportError("operation-disabled", "transport.registry_file is not set")
     return RemoteNode(args.node, args.url, args.local_node, load_registry(Path(config.transport.registry_file)),
-                      policy=TransportPolicy.from_config(config.transport), timeout_s=config.transport.request_timeout_seconds)
+                      policy=TransportPolicy.from_config(config.transport), timeout_s=config.transport.request_timeout_seconds,
+                      long_timeout_s=config.transport.build_timeout_seconds + 300)
 
 
 def _cmd_control_remote(args: argparse.Namespace) -> int:
@@ -315,7 +316,8 @@ def _cmd_control_canary_rollout(args: argparse.Namespace) -> int:
             if not separator or not name or not url:
                 raise TransportError("malformed", f"--target must be NAME=URL, not {spec!r}")
             targets.append(RemoteTarget(RemoteNode(name, url, args.local_node, registry, policy=TransportPolicy.from_config(config.transport),
-                                                   timeout_s=config.transport.request_timeout_seconds)))
+                                                   timeout_s=config.transport.request_timeout_seconds,
+                      long_timeout_s=config.transport.build_timeout_seconds + 300)))
         notifier = make_notifier(config)
 
         def on_event(event: str, data: dict[str, Any]) -> None:
