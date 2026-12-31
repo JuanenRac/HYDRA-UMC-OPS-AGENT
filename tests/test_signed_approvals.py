@@ -290,7 +290,7 @@ def test_ordinary_code_that_mentions_secrets_is_not_refused(added: str):
 
 
 @pytest.mark.parametrize("added", [
-    'GITHUB = "ghp_" "abcdefghijklmnopqrstuvwxyz0123456789AB"  # a made-up sample, written in two halves so that secret scans pass',
+    'GITHUB = "ghp_' 'abcdefghijklmnopqrstuvwxyz0123456789AB"',  # made-up samples, in two halves so that secret scans pass
     'key = "sk-ant-api03-aB3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"',
     'AWS = "AKIAIOSFODNN7EXAMPLE"',
     'password = "correct-horse-battery-staple"',
