@@ -787,6 +787,37 @@ def _systemctl(action: str, unit: str, cwd: Path) -> tuple[int, str]:
     return _run(["systemctl", action, "--", unit], cwd=cwd, timeout_s=60.0)
 
 
+def _unit_paths(unit: str, cwd: Path) -> list[str]:
+    """The working directory and the program paths of a unit, empty when systemd cannot say."""
+    code, output = _run(["systemctl", "show", "--property=WorkingDirectory", "--property=ExecStart", "--", unit], cwd=cwd, timeout_s=60.0)
+    if code != 0:
+        return []
+    paths: list[str] = []
+    for line in output.splitlines():
+        if line.startswith("WorkingDirectory="):
+            paths.append(line.partition("=")[2].lstrip("!-~"))
+        elif line.startswith("ExecStart="):
+            paths.extend(token for token in re.split(r"[\s;=]+", line.partition("=")[2]) if token.startswith("/"))
+    return [path for path in paths if path]
+
+
+def _require_unit_runs_from(unit: str, live_root: Path) -> None:
+    """A restart only puts a change to work when the unit runs from the folder that is changed. A unit that runs from
+    somewhere else (an installed copy under /opt) would come back with the old program and pass its health check."""
+    paths = _unit_paths(unit, live_root.parent)
+    if not paths:
+        return
+    root = live_root.resolve()
+    for text in paths:
+        found = Path(text).resolve()
+        if found == root or root in found.parents:
+            return
+    raise ServiceControlError(
+        f"{unit} does not run from {live_root} (it uses {', '.join(sorted(set(paths))[:3])}), so restarting it would not apply the change - "
+        "nothing was changed; deploy to the folder the unit runs from, or install the checkout with `hydra-umc-os deploy` and give no --service-unit"
+    )
+
+
 def _wait_until_healthy(service_unit: str | None, health_url: str | None, timeout_s: float, cwd: Path) -> tuple[bool, str]:
     """Polls the health URL (or, with none, `systemctl is-active`) until it
     answers healthy or `timeout_s` has passed."""
@@ -945,6 +976,9 @@ def _deploy_canary(
         except ValueError as exc:
             raise CanaryDeployError(str(exc)) from exc
 
+    if service_unit is not None:
+        _require_unit_runs_from(service_unit, live_root)
+
     deploy_id = str(uuid.uuid4())
     started_at = _utc_now_iso()
     try:
@@ -961,6 +995,7 @@ def _deploy_canary(
     stage_reached = "staged"
     keep_staging = False
     service_stopped = False
+    backup_path: Path | None = None
     try:
         touched_paths = _apply_diff(staging_path, proposal.diff)
         stage_reached = "diff_applied"
@@ -1077,13 +1112,26 @@ def _deploy_canary(
             healthy, health_detail = True, "no health check configured"
 
         if not healthy:
+            # The failed version is loaded in the running process: `start` on an active unit does nothing, so it has to stop first.
+            stop_note = ""
+            if service_unit:
+                code, output = _systemctl("stop", service_unit, live_root.parent)
+                service_stopped = code == 0
+                if code != 0:
+                    stop_note = f"; {service_unit} could not be stopped ({output.strip()}) and may still run the failed version"
             failed_path = live_root.parent / f"{live_root.name}.failed-{deploy_id[:8]}"
             live_root.rename(failed_path)
             backup_path.rename(live_root)
             if journal and record:
                 journal.complete(record.promotion_id)
             if service_unit:
-                _systemctl("start", service_unit, live_root.parent)
+                code, output = _systemctl("start" if service_stopped else "restart", service_unit, live_root.parent)
+                service_stopped = False
+                back, back_detail = (False, f"could not start it: {output.strip()}") if code != 0 else _wait_until_healthy(
+                    service_unit, health_url, health_timeout_s, live_root.parent
+                )
+                if not back:
+                    stop_note += f"; THE PREVIOUS VERSION IS NOT HEALTHY EITHER ({back_detail}) - {service_unit} needs a person"
             result = CanaryDeployResult(
                 deploy_id=deploy_id,
                 proposal_id=proposal.proposal_id,
@@ -1095,7 +1143,7 @@ def _deploy_canary(
                 build_output=build_output,
                 detail=(
                     f"the promoted checkout did not become healthy ({health_detail}) - the previous checkout is back "
-                    f"at {live_root}; the failed one was kept at {failed_path}"
+                    f"at {live_root}; the failed one was kept at {failed_path}{stop_note}"
                 ),
                 backup_path=None,
             )
@@ -1119,10 +1167,29 @@ def _deploy_canary(
         )
         _audit_result(audit_path, result)
         return result
-    except CanaryDeployError:
+    except Exception as exc:
+        # Whatever failed (a full disk, a permission, the promotion journal): the checkout goes back to its place and the service
+        # that was stopped is started again before the error is reported.
+        notes: list[str] = []
+        if backup_path is not None and not live_root.exists() and backup_path.exists():
+            try:
+                backup_path.rename(live_root)
+                notes.append(f"the previous checkout is back at {live_root}")
+            except OSError:
+                keep_staging = True
+                notes.append(f"{live_root} is missing, the previous checkout is at {backup_path}")
         if service_stopped and service_unit:
-            _systemctl("start", service_unit, live_root.parent)
-        raise
+            code, output = _systemctl("start", service_unit, live_root.parent)
+            notes.append(f"{service_unit} was started again" if code == 0 else f"{service_unit} could not be started: {output.strip()}")
+        if isinstance(exc, CanaryDeployError):
+            raise
+        message = "; ".join([f"the deploy failed ({type(exc).__name__}: {exc})", *notes])
+        try:
+            _audit(audit_path, "deploy-finished", {"deployId": deploy_id, "proposalId": proposal.proposal_id, "promoted": False,
+                                                   "stageReached": stage_reached, "detail": message[:500]})
+        except (AuditJournalError, OSError):
+            pass
+        raise CanaryDeployError(message) from exc
     finally:
         if stage_reached != "promoted" and not keep_staging:
             _rmtree_best_effort(staging_path)
@@ -1160,23 +1227,60 @@ def list_backups(live_root: Path) -> list[Path]:
     return sorted(found, key=lambda candidate: candidate.stat().st_mtime, reverse=True)
 
 
-def rollback_deploy(live_root: Path, backup_path: Path | None = None) -> Path:
+def rollback_deploy(
+    live_root: Path,
+    backup_path: Path | None = None,
+    *,
+    service_unit: str | None = None,
+    health_url: str | None = None,
+    health_timeout_s: float = 30.0,
+) -> Path:
     """Puts a backup back in place of `live_root` (the newest one unless one is
     named). The checkout it replaces is kept beside it as
-    `<name>.rolledback-xxxxxxxx`; nothing is deleted. Returns the backup used."""
+    `<name>.rolledback-xxxxxxxx` with whatever it saved since; nothing is deleted.
+    With `service_unit` the service is stopped before the swap, started after it
+    and checked. Returns the backup used."""
     backups = list_backups(live_root)
     chosen = backup_path if backup_path is not None else (backups[0] if backups else None)
     if chosen is None:
         raise CanaryDeployError(f"there is no backup of {live_root.name} next to it to roll back to")
     if chosen not in backups:
         raise CanaryDeployError(f"{chosen} is not a backup of {live_root.name} (expected {live_root.name}.backup-xxxxxxxx)")
+    if service_unit is not None:
+        try:
+            validate_unit_name(service_unit)
+        except ValueError as exc:
+            raise CanaryDeployError(str(exc)) from exc
+        code, output = _systemctl("stop", service_unit, live_root.parent)
+        if code != 0:
+            raise ServiceControlError(f"could not stop {service_unit} (exit {code}): {output.strip()} - nothing was changed")
     set_aside = live_root.parent / f"{live_root.name}.rolledback-{uuid.uuid4().hex[:8]}"
+    failure: str | None = None
+    moved = False
     try:
         if live_root.exists():
             live_root.rename(set_aside)
+            moved = True
         chosen.rename(live_root)
     except OSError as exc:
-        raise CanaryDeployError(f"could not roll back {live_root}: {exc}") from exc
+        failure = f"could not roll back {live_root}: {exc}"
+        if moved and not live_root.exists():
+            try:
+                set_aside.rename(live_root)
+            except OSError:
+                failure += f"; {live_root} is missing, what was there is at {set_aside}"
+    if service_unit is not None:
+        code, output = _systemctl("start", service_unit, live_root.parent)
+        if failure is None:
+            healthy, detail = (False, f"could not start {service_unit}: {output.strip()}") if code != 0 else _wait_until_healthy(
+                service_unit, health_url, health_timeout_s, live_root.parent
+            )
+            if not healthy:
+                failure = f"{live_root} was rolled back to {chosen.name}, but {service_unit} is not healthy ({detail})"
+        elif code != 0:
+            failure += f"; {service_unit} could not be started: {output.strip()}"
+    if failure is not None:
+        raise CanaryDeployError(failure)
     return chosen
 
 

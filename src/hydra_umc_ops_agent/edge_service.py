@@ -150,7 +150,7 @@ def build_handlers(
             raise TransportError("malformed", "rollback needs a project name")
         assert projects_root is not None
         try:
-            used = rollback_deploy(projects_root / project)
+            used = rollback_deploy(projects_root / project, service_unit=service_unit, health_url=health_url)
         except CanaryDeployError as exc:
             raise TransportError("operation-failed", str(exc)) from exc
         return {"project": project, "restoredFrom": str(used)}
