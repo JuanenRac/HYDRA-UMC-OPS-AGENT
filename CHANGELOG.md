@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The README files in the eight languages state the current number of automated tests, 671.
+
 ## [0.2.9] - Service deploys and rollbacks restart what they change
 
 ### Changed
