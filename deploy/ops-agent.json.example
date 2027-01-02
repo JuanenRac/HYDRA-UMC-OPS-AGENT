@@ -1,4 +1,8 @@
 {
+  "external_ai": {
+    "allow": true,
+    "mask_identifiers": true
+  },
   "transport": {
     "enabled": false,
     "bind": "127.0.0.1",

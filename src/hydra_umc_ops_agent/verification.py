@@ -34,6 +34,7 @@ a real additional guarantee.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 from dataclasses import dataclass
@@ -120,6 +121,11 @@ class VerificationResult:
         return cls(incident_id=incident_id, verified_at=verified_at, resolved=resolved, detail=detail)
 
 
+def _without_user(url: str) -> str:
+    """The address without its user and password, to compare where two of them point."""
+    return re.sub(r"(://)[^/\s]*@", r"\1", url)
+
+
 def verify_incident_resolved(
     incident: MaintenanceIncident,
     *,
@@ -150,6 +156,10 @@ def verify_incident_resolved(
         )
     if incident.symptom.startswith(_HTTP_SYMPTOM_PREFIX):
         url = http_health_url or incident.component
+        if url != incident.component and _without_user(redact_secrets(url)) != _without_user(incident.component):
+            raise VerificationError(
+                f"--health-url is not the address of this incident ({incident.component}); it only serves to give back a redacted password"
+            )
         if "[REDACTED]" in url:
             raise VerificationError(
                 "the URL stored in the snapshot has its password redacted, so it cannot be checked as stored - "

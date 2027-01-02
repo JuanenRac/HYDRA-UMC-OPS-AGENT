@@ -199,12 +199,14 @@ def _save_pending(path: Path, data: dict) -> None:
 
 
 def add_pending(path: Path, incident: MaintenanceIncident, max_pending: int, *, received_at: str | None = None) -> str:
-    """Keeps the proposal for a person. Returns `queued`, `updated` (the same incident id was waiting) or `full`."""
+    """Keeps the proposal for a person. Returns `queued`, `updated` (the same incident id was waiting), `conflict` (it waits for another node) or `full`."""
     with exclusive_lock(path):
         data = load_pending(path)
         entry = {"incident": incident.to_dict(), "receivedAt": received_at or _utc_now()}
         for index, item in enumerate(data["pending"]):
             if isinstance(item, dict) and item.get("incident", {}).get("incidentId") == incident.incident_id:
+                if item["incident"].get("sourceNode") != incident.source_node:
+                    return "conflict"
                 data["pending"][index] = entry
                 _save_pending(path, data)
                 return "updated"
@@ -279,6 +281,8 @@ class ProposalIntake:
             return False
         if not self.config.auto_open:
             outcome = add_pending(self.pending_path, incident, self.config.max_pending)
+            if outcome == "conflict":
+                return False
             if outcome == "full":
                 result.pending_full += 1
                 return False

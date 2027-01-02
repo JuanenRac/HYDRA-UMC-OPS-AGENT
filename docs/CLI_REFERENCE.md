@@ -87,7 +87,8 @@ hydra-umc-ops-agent control diagnose snapshot.json \
     --incident-id 7c2c1e4a-... \
     [--provider anthropic|openai] \
     [--model claude-sonnet-5-6] \
-    [--out diagnosis.json]
+    [--out diagnosis.json] \
+    [--config ops-agent.json] [--yes]
 ```
 
 | Flag | Required | Meaning |
@@ -97,6 +98,8 @@ hydra-umc-ops-agent control diagnose snapshot.json \
 | `--provider` | no | `anthropic` (default) or `openai` - see [DIAGNOSIS.md](DIAGNOSIS.md) for the credential env var and optional extra each one needs. |
 | `--model` | no | Model id. Default: a real, sensible default per provider. |
 | `--out` | no | Write the diagnosis JSON to this path instead of stdout. |
+| `--config` | no | Configuration file; `external_ai` says whether anything may be sent (`allow`) and whether addresses, host names and folders are masked (`mask_identifiers`); both are on by default. |
+| `--yes` | no | Send without asking. The provider and the exact text are still printed. Without it the command asks, and without a terminal nothing is sent. |
 
 Exit code `1` (with `ERROR: <reason>` on stderr, never a raw traceback)
 if: the snapshot file can't be loaded, the incident id doesn't exist in
@@ -278,7 +281,7 @@ configuration file. Each command below refuses, naming the switch, while its fea
   serves this node over the signed channel (`transport.enabled`); with `metrics.enabled` also `GET /metrics`.
 * `edge healing-ingest --incident-store F` turns the new transitions of the node watchdog's journal into incidents
   (`healing.enabled`).
-* `control remote {snapshot,verify,health,deploy,rollback} --url U --node N --local-node ME [--incident-id ID | --project P | --proposal-file F] [--out F]`
+* `control remote {snapshot,verify,health,deploy,rollback,proposals,proposal-decide} --url U --node N --local-node ME [--incident-id ID | --project P | --proposal-file F] [--out F]`
   asks an edge over the channel (`transport.enabled`).
 * `control canary-rollout PROPOSAL --target NAME=URL ... --local-node ME [--audit-journal F] [--out F]` rolls one
   approved proposal out to several nodes, watched, undone on a failure (`multinode.enabled`). Exit `0` only when it
@@ -286,6 +289,8 @@ configuration file. Each command below refuses, naming the switch, while its fea
 * `control propose-from-diagnosis SNAPSHOT --incident-id ID --project-name P --live-root D --file PATH ... [--diagnosis-file F] [--policy F] [--language L] [--out F]`
   asks a local model for a diff and stores a pending, generated-marked proposal (`llm_propose.enabled`). Nothing is
   applied; `control approve` will not take `--yes` for it.
+* `edge proposals-ingest --incident-store F`, `edge proposals-list --incident-store F` and
+  `edge proposals-decide {approve,reject} ...` handle the incident proposals of the node watchdog (`proposals.enabled`).
 * `control metrics --incident-store F [--audit-journal F] [--out F]` prints Prometheus text (`metrics.enabled`).
 * `control evidence-bundle SNAPSHOT --incident-id ID [--log-file F] [--manifest F] [--step T] [--failed-test T] [--action T] [--validation T] [--impact T] [--out F]` writes the redacted, sealed `EvidenceBundle` of an incident (`evidence_bundle.enabled`).
 

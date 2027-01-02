@@ -124,6 +124,7 @@ class CliEndToEndTests(unittest.TestCase):
         with mock.patch.object(cli, "diagnose_incident", return_value=fake_result) as fake_diagnose:
             exit_code = main([
                 "control", "diagnose", str(out_file),
+                "--yes",
                 "--incident-id", incident_id,
                 "--out", str(diagnosis_out),
             ])
@@ -153,7 +154,7 @@ class CliEndToEndTests(unittest.TestCase):
         stderr = io.StringIO()
         with mock.patch.object(cli, "diagnose_incident", side_effect=MissingApiKeyError("no key")):
             with contextlib.redirect_stderr(stderr):
-                exit_code = main(["control", "diagnose", str(out_file), "--incident-id", incident_id])
+                exit_code = main(["control", "diagnose", str(out_file), "--incident-id", incident_id, "--yes"])
         self.assertEqual(exit_code, 1)
         self.assertIn("ERROR", stderr.getvalue())
 

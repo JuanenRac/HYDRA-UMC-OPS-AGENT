@@ -72,8 +72,8 @@ def validate_bundle(payload: object) -> None:
 
 def tail_lines(text: str, max_lines: int) -> list[str]:
     """The last `max_lines` lines of a log, redacted as a whole (a secret that spans lines is still found)."""
-    lines = text.splitlines()
-    return redact_lines(lines[-max_lines:] if max_lines > 0 else [])
+    lines = redact_lines(text.splitlines())
+    return lines[-max_lines:] if max_lines > 0 else []
 
 
 def build_bundle(

@@ -20,7 +20,7 @@ Every test below is **not executed**. The edge and control sides have run only i
 | 2 | Send a request with a wrong secret, an old timestamp and a repeated nonce. | Each is refused and counted. | not executed |
 | 3 | Make a node fail on purpose and let the watchdog journal record it. | `edge healing-ingest` opens one incident for that node; when the node recovers it closes it. | not executed |
 | 4 | Run `control remote verify` for that incident. | The check runs on the node that owns the incident, not on another. | not executed |
-| 5 | Approve a harmless proposal and run `control canary-rollout` with `allow_remote_deploy` on. | The canary node takes it first; if it fails or is unreachable the change is undone on every node that took it. | not executed |
+| 5 | Approve a harmless proposal and run `control canary-rollout` with `allow_remote_deploy` on. | The canary node takes it first; if it fails or is unreachable the change is undone on every node that took it; a node that does not answer stays `unknown`. | not executed |
 | 6 | With `host_checks.enabled`, fill the disk of a node to a high level and heat the board under load, then run `edge collect`. | The snapshot shows `hostHealth` with the real `vcgencmd` flags and the incident names the disk, the temperature or the throttling. | not executed |
 | 7 | Cut the broker and cause an incident. | The event waits in the outbox file and is sent after the broker returns. | not executed |
 

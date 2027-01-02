@@ -28,8 +28,8 @@ and its full, real output.
 ## ❌ What is NOT support?
 
 - Deliveries 1-5 of a 6-delivery plan exist (evidence, diagnosis,
-  human-approved change, canary deploy, verification). Delivery 6
-  (voice/notification) does not, and is blocked rather than postponed. Please
+  human-approved change, canary deploy, verification). Of delivery 6, MQTT
+  notifications and the signed channel exist (off by default); voice does not. Please
   do not open an Issue asking for something a later delivery has not shipped;
   see the README's own Roadmap section for what is planned.
 - This project coordinates other real HYDRA-UMC/URTC projects

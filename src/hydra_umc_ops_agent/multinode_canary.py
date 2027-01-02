@@ -67,8 +67,8 @@ class RemoteTarget:
         try:
             result = self.remote.request("deploy", {"proposal": proposal.to_dict()})
         except TransportError as exc:
-            if exc.code == "unreachable" or exc.code.startswith("reply-"):
-                raise  # the answer was lost or cannot be trusted: the state of the node is unknown
+            if exc.code in ("unreachable", "operation-incomplete") or exc.code.startswith("reply-"):
+                raise  # lost, not to be trusted or half done: the state of the node is unknown
             return False  # the edge answered with a refusal (its checks, its policy, an operation it does not offer): nothing changed
         return bool(result.get("promoted"))
 

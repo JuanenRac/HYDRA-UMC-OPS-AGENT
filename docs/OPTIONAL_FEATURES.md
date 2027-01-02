@@ -17,6 +17,8 @@ repository.
 | `notify` | `enabled` | incident events published to the MQTT broker |
 | `multinode` | `enabled` | a canary across several nodes |
 | `llm_propose` | `enabled` | a local model drafts a pending proposal |
+| `host_checks` | `enabled` | disk, temperature, throttling and backup checks in the snapshot |
+| `external_ai` | `allow` (on) | `control diagnose` may send an incident to an AI provider after asking; `mask_identifiers` (on) hides addresses, host names and folders |
 | `metrics` | `enabled` | Prometheus text of the incident store |
 | `scenario_ingest` | `enabled` | the before/after `ScenarioOutcome` of `control verify` handed to HYDRA-UMC-SERVER |
 | `evidence_bundle` | `enabled` | the `EvidenceBundle` of an incident written as a file for a development node |
