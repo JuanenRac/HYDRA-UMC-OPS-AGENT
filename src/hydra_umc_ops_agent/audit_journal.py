@@ -17,6 +17,7 @@ from __future__ import annotations
 import getpass
 import hashlib
 import json
+import os
 import platform
 from datetime import datetime, timezone
 from pathlib import Path
@@ -64,7 +65,10 @@ def append_event(path: Path, event: str, data: dict[str, Any], *, now: datetime 
                     last = json.loads(lines[-1])
                     previous, sequence = str(last["hash"]), int(last["seq"])
                 except (ValueError, KeyError, TypeError) as exc:
-                    raise AuditJournalError(f"the last line of {path} is not a valid journal entry: {exc}") from exc
+                    # a power cut leaves a line with no end; anything else is not ours to repair
+                    if path.read_bytes().endswith(b"\n"):
+                        raise AuditJournalError(f"the last line of {path} is not a valid journal entry: {exc}") from exc
+                    previous, sequence = _set_aside_half_line(path, lines)
             try:
                 user = getpass.getuser()
             except Exception:  # noqa: BLE001 - no login name is not a reason to lose the record
@@ -82,9 +86,25 @@ def append_event(path: Path, event: str, data: dict[str, Any], *, now: datetime 
             with path.open("a", encoding="utf-8", newline="\n") as stream:
                 stream.write(json.dumps(entry, sort_keys=True) + "\n")
                 stream.flush()
+                os.fsync(stream.fileno())
             return entry
     except OSError as exc:
         raise AuditJournalError(f"could not write the audit journal {path}: {exc}") from exc
+
+
+def _set_aside_half_line(path: Path, lines: list[str]) -> tuple[str, int]:
+    """Moves the unfinished last line to `<journal>.broken` and returns where the chain goes on from."""
+    with path.with_name(path.name + ".broken").open("a", encoding="utf-8", newline="\n") as aside:
+        aside.write(lines[-1] + "\n")
+    good = lines[:-1]
+    path.write_text("".join(line + "\n" for line in good), encoding="utf-8", newline="\n")
+    if not good:
+        return GENESIS_HASH, 0
+    try:
+        last = json.loads(good[-1])
+        return str(last["hash"]), int(last["seq"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise AuditJournalError(f"{path} is damaged before its last line: {exc}") from exc
 
 
 def read_events(path: Path) -> list[dict[str, Any]]:

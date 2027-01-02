@@ -18,16 +18,16 @@ def test_every_name_make_reads_is_protected(path: str) -> None:
 
 
 def test_the_policy_adds_paths_and_never_removes_one() -> None:
-    policy = parse_policy({"projects": {"P": {"build_test_commands": [["make"]], "protected_paths": ["conftest.py", "ci/"]}}})
+    policy = parse_policy({"projects": {"P": {"build_test_commands": [["make"]], "protected_paths": ["checks.ini", "ci/"]}}})
     extra = policy.protected_for("P")
     assert policy.protected_for("other") == ()
-    for path in ("conftest.py", "tests/conftest.py", "ci/run.sh", "Makefile"):
+    for path in ("checks.ini", "tests/checks.ini", "ci/run.sh", "Makefile"):
         assert protected_paths_in(diff(path), extra) == [path]
     assert protected_paths_in(diff("src/main.py"), extra) == []
-    assert protected_paths_in(diff("conftest.py")) == []
+    assert protected_paths_in(diff("checks.ini")) == []
 
 
-@pytest.mark.parametrize("value", ["conftest.py", [""], [3]])
+@pytest.mark.parametrize("value", ["checks.ini", [""], [3]])
 def test_a_malformed_list_denies_the_whole_policy(value: object) -> None:
     with pytest.raises(DeployPolicyError):
         parse_policy({"projects": {"P": {"build_test_commands": [["make"]], "protected_paths": value}}})

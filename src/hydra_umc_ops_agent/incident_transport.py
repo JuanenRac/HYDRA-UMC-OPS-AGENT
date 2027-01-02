@@ -212,7 +212,7 @@ class VerifierState:
 
     def accept(self, node: str, nonce: str, at: float, replay_window: float) -> None:
         for old, seen_at in list(self.nonce_times.items()):
-            if at - seen_at > replay_window:
+            if at - seen_at > 2 * replay_window:
                 del self.nonce_times[old]
         self.nonce_times[nonce] = at
         self.rate_log.setdefault(node, []).append(at)
@@ -256,7 +256,7 @@ class SqliteVerifierState(VerifierState):
         return int(row[0])
 
     def accept(self, node: str, nonce: str, at: float, replay_window: float) -> None:
-        self._conn.execute("DELETE FROM nonces WHERE ? - at > ?", (at, replay_window))
+        self._conn.execute("DELETE FROM nonces WHERE ? - at > ?", (at, 2 * replay_window))
         self._conn.execute("DELETE FROM messages WHERE ? - at >= 60.0", (at,))
         self._conn.execute("INSERT INTO nonces(nonce, at) VALUES (?, ?)", (nonce, at))
         self._conn.execute("INSERT INTO messages(node, at) VALUES (?, ?)", (node, at))
@@ -276,7 +276,7 @@ def verify_message(
     if not compatible(message.contract_version):
         return VerifyResult(False, "incompatible-version", f"{message.contract_version!r} is not compatible with {CONTRACT_VERSION!r}")
     expected = message.signed(registry.secret_for(authenticated_as) or "").mac
-    if not message.mac or not hmac.compare_digest(message.mac, expected):
+    if not message.mac or not hmac.compare_digest(message.mac.encode("utf-8"), expected.encode("utf-8")):
         return VerifyResult(False, "bad-signature", "the HMAC does not match the registered secret")
     if not is_finite(message.sent_at) or abs(at - message.sent_at) > policy.replay_window_seconds:
         return VerifyResult(False, "stale", f"sent_at is outside the {policy.replay_window_seconds}s window")
@@ -323,7 +323,7 @@ class EdgeService:
     def handle(self, raw: bytes, authenticated_as: str) -> tuple[int, dict[str, Any]]:
         try:
             message = IncidentMessage.from_dict(json.loads(raw.decode("utf-8")))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, OverflowError, RecursionError, TypeError):
             return 400, {"ok": False, "code": "malformed", "reason": "the body is not JSON"}
         except TransportError as exc:
             return 400, {"ok": False, "code": exc.code, "reason": exc.reason}
@@ -374,6 +374,9 @@ def make_server(service: EdgeService, config: TransportConfig, *, metrics: Calla
             self.end_headers()
             self.wfile.write(body)
 
+        # seconds a connection may stay silent (the TLS handshake happens here, in the thread of the client)
+        timeout = 30.0
+
         def do_POST(self) -> None:  # noqa: N802
             if self.path != "/v1/message":
                 self._send(404, b'{"ok":false,"code":"not-found"}')
@@ -393,7 +396,7 @@ def make_server(service: EdgeService, config: TransportConfig, *, metrics: Calla
             if self.path != "/metrics" or metrics is None:
                 self._send(404, b'{"ok":false,"code":"not-found"}')
                 return
-            if metrics_token is not None and not hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {metrics_token}"):
+            if metrics_token is not None and not hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8"), f"Bearer {metrics_token}".encode("utf-8")):
                 self._send(401, b'{"ok":false,"code":"unauthorized"}')
                 return
             self._send(200, metrics().encode("utf-8"), "text/plain; version=0.0.4; charset=utf-8")
@@ -404,7 +407,7 @@ def make_server(service: EdgeService, config: TransportConfig, *, metrics: Calla
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(config.tls_cert_file, config.tls_key_file)
-        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     return server
 
 

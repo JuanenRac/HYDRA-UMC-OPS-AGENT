@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **`control diagnose` asks before sending:** it prints the provider and the exact text, and `--yes` skips the question. Addresses, host names and folders are masked. The new `external_ai` section turns sending or masking off.
+- **A diagnosis keeps to its length:** the models went over the 200 words asked for in most answers; they are now given a shape and a lower figure (three short paragraphs, 150 words).
+
+### Fixed
+
+- The edge health probes use the configured address and unit.
+- A deploy that ends half way is reported as unknown, not as failed, and deploys and rollbacks of one folder do not overlap.
+- Signed nonces are kept for twice the accepted window; a slow TLS client no longer holds the service.
+- A health address override applies only to the incident it belongs to.
+- A proposal of another node with the same id is a conflict.
+- Control characters in a change are shown, so what is approved is what is read.
+- More files that judge a change are protected, and build folders are skipped only at the root.
+- A half written line of the audit journal is set aside, and a private key cut by a log tail is not shown.
+- A configuration file that cannot be read stops every command.
+- Security and support pages describe the signed channel; the guides list the missing commands.
+
 - The README files in the eight languages state the current number of automated tests, 671.
 
 ## [0.2.9] - Service deploys and rollbacks restart what they change

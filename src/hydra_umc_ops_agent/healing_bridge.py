@@ -100,8 +100,9 @@ def read_new_transitions(journal: Path, state_file: Path) -> tuple[list[Transiti
     if end < 0:
         return [], offset  # a line still being written
     complete = chunk[: end + 1]
-    transitions = [item for item in (parse_transition(line) for line in complete.decode("utf-8", "replace").splitlines()[:MAX_LINES_PER_RUN]) if item]
-    return transitions, offset + len(complete)
+    lines = complete.split(b"\n")[:-1][:MAX_LINES_PER_RUN]
+    transitions = [item for item in (parse_transition(line.decode("utf-8", "replace")) for line in lines) if item]
+    return transitions, offset + sum(len(line) + 1 for line in lines)
 
 
 def _incident_for(transition: Transition, correlation_id: str, severity: str) -> MaintenanceIncident:

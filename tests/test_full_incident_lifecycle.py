@@ -114,7 +114,7 @@ class FullIncidentLifecycleTests(unittest.TestCase):
         )
         with mock.patch.object(cli, "diagnose_incident", return_value=fake_diagnosis):
             exit_code = main([
-                "control", "diagnose", str(snapshot_file),
+                "control", "diagnose", str(snapshot_file), "--yes",
                 "--incident-id", incident_id, "--out", str(diagnosis_file),
             ])
         self.assertEqual(exit_code, 0)

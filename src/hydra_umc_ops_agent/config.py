@@ -219,6 +219,16 @@ class HostChecksConfig:
 
 
 @dataclass(frozen=True)
+class ExternalAiConfig:
+    """What `control diagnose` may send to an AI provider on the internet. It always shows the text and asks first."""
+
+    # False: nothing is ever sent.
+    allow: bool = True
+    # IP addresses, host names and folders are masked in the text that is sent.
+    mask_identifiers: bool = True
+
+
+@dataclass(frozen=True)
 class AgentConfig:
     transport: TransportConfig = field(default_factory=TransportConfig)
     healing: HealingConfig = field(default_factory=HealingConfig)
@@ -231,6 +241,7 @@ class AgentConfig:
     scenario_ingest: ScenarioIngestConfig = field(default_factory=ScenarioIngestConfig)
     evidence_bundle: EvidenceBundleConfig = field(default_factory=EvidenceBundleConfig)
     contracts: ContractsConfig = field(default_factory=ContractsConfig)
+    external_ai: ExternalAiConfig = field(default_factory=ExternalAiConfig)
 
 
 # (minimum, maximum) of every number; anything outside raises.
@@ -317,6 +328,7 @@ def parse_config(raw: object) -> AgentConfig:
         scenario_ingest=_check_scenario_ingest(_build("scenario_ingest", ScenarioIngestConfig, raw.get("scenario_ingest"))),
         evidence_bundle=_build("evidence_bundle", EvidenceBundleConfig, raw.get("evidence_bundle")),
         contracts=_check_contracts(_build("contracts", ContractsConfig, raw.get("contracts"))),
+        external_ai=_build("external_ai", ExternalAiConfig, raw.get("external_ai")),
     )
 
 

@@ -75,22 +75,17 @@ a vulnerability affecting:
   functions Delivery 1 uses, never a second, looser implementation of
   either).
 
-**Not yet applicable** - Delivery 6 (voice/notification via
-HYDRA-UMC-VOICE-UI) does not exist, and after real investigation is now
-known to be genuinely blocked rather than merely postponed - see this
-project's own manifest `notes` field and README ROADMAP section for why.
-There is no code path anywhere in this repository that talks to
-VOICE-UI, so there is nothing there to have a vulnerability in.
+**The network service** is the signed channel served by `edge serve` (off unless `transport.enabled`), which can ask a node for a
+snapshot, a check or its health and, with `allow_remote_deploy` (off), deploy or roll back an approved proposal. Anything that gets a command
+accepted without a registered node key, replays a signed message, deploys without a valid approval, or reaches it from
+outside the configured address is a security failure; report it. Voice notification does not exist.
 
 Please report responsibly:
 
 1. **Email**: Send a detailed report to `electrohobby3d@gmail.com`.
 2. **Impact**: Describe the attack surface affected and a realistic
-   scenario (this delivery has no network-facing service of its own - the
-   edge role only runs when explicitly invoked, so most realistic
-   scenarios involve what evidence an operator-configured health check or
-   systemd unit name could exfiltrate or execute, not a remote attacker
-   directly reaching this tool).
+   scenario: the signed channel of `edge serve`, the broker it listens to, or the evidence an operator-configured health
+   check or systemd unit name could expose or execute.
 3. **Response**: Initial acknowledgment within 48 hours.
 
 We follow a coordinated disclosure policy.

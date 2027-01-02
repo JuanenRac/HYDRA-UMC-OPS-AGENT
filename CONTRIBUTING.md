@@ -27,7 +27,8 @@ HYDRA-UMC platform.
    established pattern: a distinct, typed reason a caller can act on,
    never a silently-returned default value standing in for "couldn't
    check". Follow the same shape for a new collector.
-3. **The edge role only ever observes.** Do not add a mutating action (a
+3. **Collecting only ever observes** (the signed channel of `edge serve` is
+   the one way in for a deploy, off by default). Do not add a mutating action (a
    restart, a config write, a patch, an AI-provider call) to `edge_agent.py`,
    `incident.py`, or the `edge` commands. Changes happen only through the
    signed-approval path (`change_proposal.py` -> `canary_deploy.py`), which is

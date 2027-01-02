@@ -67,7 +67,7 @@ from .change_proposal import (
     save_proposal,
 )
 from .control_plane import SnapshotLoadError, load_snapshot, render_snapshot_report
-from .diagnosis import DiagnosisError, diagnose_incident
+from .diagnosis import DiagnosisError, build_prompt, diagnose_incident
 from .edge_agent import collect_snapshot
 from .incident import MaintenanceIncident
 from .incident_store import IncidentStoreError
@@ -197,7 +197,27 @@ def _cmd_control_diagnose(args: argparse.Namespace) -> int:
         return 1
 
     try:
-        result = diagnose_incident(incident, provider_name=args.provider, model=args.model)
+        explicit = args.config or os.environ.get(CONFIG_ENV)
+        sending = load_config(Path(explicit) if explicit else Path(DEFAULT_CONFIG_FILE)).external_ai
+    except (ConfigError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    if not sending.allow:
+        print("ERROR: nothing was sent - external_ai.allow is false in the configuration", file=sys.stderr)
+        return 1
+    print(f"This leaves the machine for the provider {args.provider!r}:", file=sys.stderr)
+    print(build_prompt(incident, mask=sending.mask_identifiers), file=sys.stderr)
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("ERROR: nothing was sent - there is no terminal to ask on; read the text above and pass --yes", file=sys.stderr)
+            return 1
+        print("Send it? [y/N] ", end="", file=sys.stderr, flush=True)
+        if sys.stdin.readline().strip().lower() not in ("y", "yes"):
+            print("Nothing was sent.", file=sys.stderr)
+            return 1
+
+    try:
+        result = diagnose_incident(incident, provider_name=args.provider, model=args.model, mask=sending.mask_identifiers)
     except DiagnosisError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -210,6 +230,11 @@ def _cmd_control_diagnose(args: argparse.Namespace) -> int:
     else:
         print(payload)
     return 0
+
+
+def _visible(text: str) -> str:
+    """`text` with every control or invisible character written out, so a terminal cannot hide a line from who signs it."""
+    return "".join(c if c in "\n\t" or c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text)
 
 
 def _save_proposal_or_report(proposal, path: Path) -> bool:
@@ -270,15 +295,18 @@ def _confirm_approval(proposal, base_commit: str | None, assume_yes: bool) -> bo
     digest = hashlib.sha256(proposal.diff.encode("utf-8")).hexdigest()
     print(f"Proposal   : {proposal.proposal_id}")
     print(f"Project    : {proposal.project_name}")
-    print(f"Description: {proposal.description}")
-    print(f"Rationale  : {proposal.rationale}")
+    print(f"Description: {_visible(proposal.description)}")
+    print(f"Rationale  : {_visible(proposal.rationale)}")
     print(f"Diff SHA256: {digest}")
     print(f"For commit : {base_commit or '(any commit - weaker)'}")
     print(f"Protected paths allowed: {'YES' if proposal.allow_protected_paths else 'no'}")
     if proposal.generated_by:
         print(f"Drafted by : {proposal.generated_by} (a model wrote this diff; it is not a person's change)")
+    shown = _visible(proposal.diff)
+    if shown != proposal.diff or _visible(proposal.description) != proposal.description:
+        print("WARNING   : this proposal has control characters; they are shown as \\x.. below")
     print("---- diff ----")
-    print(proposal.diff)
+    print(shown)
     print("--------------")
     if proposal.generated_by and assume_yes:
         # a diff written by a model is signed only after a person has been asked, never on a flag
@@ -571,6 +599,8 @@ def build_parser() -> argparse.ArgumentParser:
     diagnose.add_argument("--provider", default="anthropic", choices=("anthropic", "openai"), help="AI provider to use (default: anthropic). diagnose_incident() itself accepts any AIProvider object - this flag only selects one of the two built-in ones.")
     diagnose.add_argument("--model", help="Model id (default: a real, sensible default per provider - see docs/DIAGNOSIS.md).")
     diagnose.add_argument("--out", help="Write the diagnosis JSON here instead of stdout.")
+    diagnose.add_argument("--config", help="Configuration file; its external_ai section says whether anything may be sent and what is masked.")
+    diagnose.add_argument("--yes", action="store_true", help="Send without asking (for scripts). The text that is sent is still printed.")
     diagnose.set_defaults(func=_cmd_control_diagnose)
 
     propose = control_sub.add_parser(
@@ -679,19 +709,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _set_contract_mode(args: argparse.Namespace) -> None:
-    """The `contracts.validate` setting of the configuration file, if there is a readable one; a bad file is reported by the command that needs it."""
+    """The `contracts.validate` setting of the configuration file. A file that exists and cannot be used raises: strict must not turn itself off."""
     explicit = getattr(args, "config", None) or os.environ.get(CONFIG_ENV)
     path = Path(explicit) if explicit else Path(DEFAULT_CONFIG_FILE)
-    try:
-        contract_check.set_mode(load_config(path).contracts.validate)
-    except (ConfigError, OSError):
-        contract_check.set_mode("off")
+    contract_check.set_mode(load_config(path).contracts.validate)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    _set_contract_mode(args)
+    try:
+        _set_contract_mode(args)
+    except (ConfigError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     return args.func(args)
 
 

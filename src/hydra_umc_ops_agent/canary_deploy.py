@@ -79,6 +79,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ._atomic import exclusive_lock
 from .audit_journal import AuditJournalError, append_event
 from .change_proposal import STATUS_APPROVED, ChangeProposal, ChangeProposalError
 from .deploy_policy import DeployPolicy, DeployPolicyError
@@ -365,6 +366,10 @@ _NEVER_CARRIED_OVER_DIR_NAMES = {
 }
 
 
+#: Caches and installed packages, skipped wherever they are; `build`, `dist`, `target` and `venv` deeper than the root are data.
+_SKIPPED_AT_ANY_DEPTH = {".git", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache"}
+
+
 def _real_untracked_paths(path: Path) -> list[str]:
     """Every real path this checkout's own git considers untracked OR
     ignored (`??`/`!!`) - the exact real local-data shape that needs
@@ -419,7 +424,7 @@ def _carry_over_local_data(live_root: Path, staging_path: Path, skip: Sequence[s
     for rel_path in _real_untracked_paths(live_root):
         parts = rel_path.rstrip("/").split("/")
         # Regenerable build output is skipped wherever it sits in the path.
-        if any(part in _NEVER_CARRIED_OVER_DIR_NAMES for part in parts):
+        if parts[0] in _NEVER_CARRIED_OVER_DIR_NAMES or any(part in _SKIPPED_AT_ANY_DEPTH for part in parts):
             continue
         # A path the approved diff itself adds or changes is the diff's, not the live file's.
         candidate = rel_path.rstrip("/")
@@ -843,7 +848,23 @@ def _audit(audit_path: Path, event: str, data: dict[str, object]) -> None:
     append_event(audit_path, event, data)
 
 
-def deploy_canary(
+class DeployIncompleteError(CanaryDeployError):
+    """A deploy failed after it had begun to change the checkout or the service: its state has to be looked at."""
+
+
+def _folder_lock(live_root: Path):  # noqa: ANN202 - a context manager
+    """One deploy or rollback of a checkout at a time: the second waits for the first instead of overwriting it."""
+    live_root = Path(live_root)
+    return exclusive_lock(live_root.parent / f".{live_root.name}.deploy", timeout_s=3600.0)
+
+
+def deploy_canary(proposal: ChangeProposal, *, live_root: Path, **options: Any) -> CanaryDeployResult:
+    """`_deploy_canary_checked` under the lock of the checkout; see there."""
+    with _folder_lock(live_root):
+        return _deploy_canary_checked(proposal, live_root=live_root, **options)
+
+
+def _deploy_canary_checked(
     proposal: ChangeProposal,
     *,
     live_root: Path,
@@ -1086,7 +1107,7 @@ def _deploy_canary(
             try:
                 backup_path.rename(live_root)
             except OSError:
-                raise CanaryDeployError(
+                raise DeployIncompleteError(
                     f"promotion failed AND the self-heal restore also failed - {live_root} may not exist right now; "
                     f"the previous checkout should still be recoverable at {backup_path}: {exc}"
                 ) from exc
@@ -1183,13 +1204,14 @@ def _deploy_canary(
             notes.append(f"{service_unit} was started again" if code == 0 else f"{service_unit} could not be started: {output.strip()}")
         if isinstance(exc, CanaryDeployError):
             raise
+        changed = backup_path is not None or service_stopped or stage_reached in ("promoted", "rolled_back")
         message = "; ".join([f"the deploy failed ({type(exc).__name__}: {exc})", *notes])
         try:
             _audit(audit_path, "deploy-finished", {"deployId": deploy_id, "proposalId": proposal.proposal_id, "promoted": False,
                                                    "stageReached": stage_reached, "detail": message[:500]})
         except (AuditJournalError, OSError):
             pass
-        raise CanaryDeployError(message) from exc
+        raise (DeployIncompleteError if changed else CanaryDeployError)(message) from exc
     finally:
         if stage_reached != "promoted" and not keep_staging:
             _rmtree_best_effort(staging_path)
@@ -1227,7 +1249,13 @@ def list_backups(live_root: Path) -> list[Path]:
     return sorted(found, key=lambda candidate: candidate.stat().st_mtime, reverse=True)
 
 
-def rollback_deploy(
+def rollback_deploy(live_root: Path, backup_path: Path | None = None, **options: Any) -> Path:
+    """`_rollback_deploy` under the lock of the checkout; see there."""
+    with _folder_lock(live_root):
+        return _rollback_deploy(live_root, backup_path, **options)
+
+
+def _rollback_deploy(
     live_root: Path,
     backup_path: Path | None = None,
     *,

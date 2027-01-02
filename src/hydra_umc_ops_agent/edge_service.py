@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from .approval_signing import ApprovalSigningError, load_approvers
-from .canary_deploy import CanaryDeployError, deploy_canary, rollback_deploy
+from .inventory import SystemdUnavailableError, check_http_health, check_systemd_unit_health
+from .canary_deploy import CanaryDeployError, DeployIncompleteError, deploy_canary, rollback_deploy
 from .change_proposal import ChangeProposal, ChangeProposalError
 from .config import ProposalsConfig, TransportConfig
 from .deploy_policy import DeployPolicyError, load_policy
@@ -82,6 +83,18 @@ def build_handlers(
             incidents = snapshot_provider().get("incidents")
             critical = [item for item in incidents if isinstance(item, dict) and item.get("severity") == "critical"] if isinstance(incidents, list) else []
             healthy, detail = not critical, f"{len(critical)} critical incident(s) open"
+            # asked now: an open warning or a snapshot from a file says nothing about the service at this moment
+            if health_url:
+                answer = check_http_health(health_url, timeout_s=5.0)
+                if not answer.reachable:
+                    healthy, detail = False, f"the health URL does not answer well: {answer.detail}; {detail}"
+            if service_unit:
+                try:
+                    active = check_systemd_unit_health(service_unit, timeout_s=5.0).active
+                except (SystemdUnavailableError, ValueError):
+                    active = False
+                if not active:
+                    healthy, detail = False, f"{service_unit} is not active; {detail}"
         return {"node": node_name, "healthy": healthy, "detail": detail}
 
     handlers: dict[str, Handler] = {"snapshot": snapshot, "verify": verify, "health": health}
@@ -140,8 +153,12 @@ def build_handlers(
                 approvers=approvers, build_timeout_s=config.build_timeout_seconds, service_unit=service_unit, health_url=health_url,
                 audit_path=audit_path, policy=policy,
             )
+        except DeployIncompleteError as exc:
+            raise TransportError("operation-incomplete", str(exc)) from exc
         except CanaryDeployError as exc:
             raise TransportError("operation-failed", str(exc)) from exc
+        if not result.promoted and ("needs a person" in result.detail or "may still run" in result.detail):
+            raise TransportError("operation-incomplete", result.detail)
         return result.to_dict()
 
     def rollback(payload: dict[str, Any]) -> dict[str, Any]:

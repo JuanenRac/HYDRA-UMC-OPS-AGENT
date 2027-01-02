@@ -28,6 +28,12 @@ change (Delivery 3) -> canary deploy via HYDRA-UMC-UPDATER (Delivery 4)
   on its own. It only runs when an operator explicitly invokes
   `hydra-umc-ops-agent control diagnose`.
 
+## What leaves the machine
+
+`control diagnose` prints the provider and the exact text and asks before sending it (`--yes` skips the question).
+IP addresses, host names and folders are masked. The `external_ai` section of the configuration turns sending off
+(`allow: false`) or the masking off (`mask_identifiers: false`).
+
 ## Provider-agnostic by design
 
 `diagnose_incident()` depends only on a minimal `AIProvider` Protocol -

@@ -146,8 +146,8 @@ real run got (`staged` / `diff_applied` / `build_verified` /
 `deploy-canary` and `rollback` act on a checkout of **this** machine, and
 `verify` checks **this** machine's localhost and systemd. Run them on the
 node that owns the incident (`verify` refuses an incident whose
-`sourceNode` is not the `--node-name` it is given). No transport carries
-these commands to another node yet.
+`sourceNode` is not the `--node-name` it is given). To ask another node, use
+`control remote ...` over the signed channel (`transport.enabled`; deploying also needs `allow_remote_deploy`).
 
 ### The canary commit as a patch
 
@@ -231,7 +231,7 @@ hydra-umc-ops-agent control propose snapshot.json --incident-id <id> --project-n
 # the approver, on their own machine, reads the diff and signs with their key
 hydra-umc-ops-agent control approve proposal.json --approved-by ana --key ana.pem --live-root /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER
 # on the node
-hydra-umc-ops-agent control deploy-canary proposal.json --live-root /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER --build-test-command "bash build-test.sh" --approvers approvers.json --service-unit hydra-umc-server.service --health-url http://127.0.0.1:3000/health --out deploy-result.json
+hydra-umc-ops-agent control deploy-canary proposal.json --live-root /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER --build-test-command "bash build-test.sh" --approvers approvers.json --policy ops-agent-policy.json --service-unit hydra-umc-server.service --health-url http://127.0.0.1:3000/health --out deploy-result.json
 hydra-umc-ops-agent control verify snapshot.json --incident-id <id> --node-name cm5-cell-3
 ```
 

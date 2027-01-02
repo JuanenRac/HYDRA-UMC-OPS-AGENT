@@ -50,6 +50,17 @@ PROTECTED_PATH_PATTERNS: tuple[str, ...] = (
     "Makefile",
     "makefile",
     "GNUmakefile",  # make reads it before Makefile
+    "package.json",
+    "pyproject.toml",
+    "setup.py",
+    "conftest.py",
+    "Dockerfile",
+    "docker-compose.yml",
+    "run.sh",
+    "Cargo.toml",
+    "build.rs",
+    "gradlew",
+    "build_firmware.sh",
 )
 
 _DIFF_GIT_RE = re.compile(r"^diff --git a/(?P<a>.+?) b/(?P<b>.+)$")

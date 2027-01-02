@@ -21,6 +21,8 @@ import argparse
 import json
 import os
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -324,8 +326,8 @@ def _cmd_control_canary_rollout(args: argparse.Namespace) -> int:
             if notifier is not None and event == "rolled-back":
                 notifier.send({"schema_version": "1.0", "event_id": data["proposalId"], "type": "ops.canary.rolled_back",
                                "source": config.notify.source, "node": "fleet", "language": config.notify.language,
-                               "timestamp_utc": "", "sequence": 0,
-                               "message": translate("canary.rolled_back", config.notify.language, node=data["projectName"], detail=data["reason"])})
+                               "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "sequence": int(time.time()),
+                               "message": translate("canary.rolled_back", config.notify.language, node=data["projectName"], detail=data["reason"] + (" - NOT ALL NODES COULD BE ROLLED BACK" if data.get("failed") else ""))})
 
         result = run_multinode_canary(proposal, targets, config.multinode,
                                       audit_path=Path(args.audit_journal) if args.audit_journal else None, on_event=on_event)
