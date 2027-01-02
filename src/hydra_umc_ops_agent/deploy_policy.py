@@ -21,6 +21,11 @@ missing or broken policy denies everything.
       }
     }
 
+Optional per project: `environment` (names and values set for the check of that project only, for example
+`{"ALLOW_LOCAL_BUILD": "1"}` so that a compiled project is built on the device), `test_command` (run after the build-test
+command; the change is promoted only when it passes) and `run_tests` (`false` runs no tests). A Python project without a
+`test_command` has the tests of its `tests/` folder run all the same.
+
 `allowed_paths` is optional: a project without it accepts any path the diff may
 legitimately touch (the paths that decide how a change is checked are refused
 separately, unless the approval allows them). Patterns are shell-style (`*`
@@ -30,12 +35,16 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
 DEFAULT_POLICY_FILE = "/etc/hydra-umc/ops-agent-policy.json"
 POLICY_ENV = "OPS_AGENT_POLICY"
+_VARIABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+# the private home of a check is not the operator's to move
+_RESERVED_VARIABLES = {"HOME", "USERPROFILE"}
 
 
 class DeployPolicyError(Exception):
@@ -47,6 +56,9 @@ class ProjectPolicy:
     build_test_commands: tuple[tuple[str, ...], ...]
     allowed_paths: tuple[str, ...] | None = None
     protected_paths: tuple[str, ...] = ()  # added to the fixed list of diff_policy.py, never instead of it
+    environment: tuple[tuple[str, str], ...] = ()
+    test_command: tuple[str, ...] | None = None
+    run_tests: bool = True
 
 
 @dataclass(frozen=True)
@@ -99,7 +111,22 @@ def parse_policy(raw: object) -> DeployPolicy:
         extra_raw = entry.get("protected_paths", [])
         if not isinstance(extra_raw, list) or not all(isinstance(part, str) and part for part in extra_raw):
             raise DeployPolicyError(f"{name}: protected_paths must be a list of non-empty strings")
-        projects[name] = ProjectPolicy(build_test_commands=tuple(commands), allowed_paths=allowed, protected_paths=tuple(extra_raw))
+        variables = entry.get("environment", {})
+        if not isinstance(variables, dict) or not all(
+            isinstance(key, str) and _VARIABLE_NAME.match(key) and key.upper() not in _RESERVED_VARIABLES and isinstance(value, str) and "\0" not in value
+            for key, value in variables.items()
+        ):
+            raise DeployPolicyError(f"{name}: environment must be an object of variable names and texts (HOME and USERPROFILE cannot be set)")
+        test_raw = entry.get("test_command")
+        if test_raw is not None and (not isinstance(test_raw, list) or not test_raw or not all(isinstance(part, str) and part for part in test_raw)):
+            raise DeployPolicyError(f"{name}: test_command must be a non-empty list of non-empty strings")
+        run_tests = entry.get("run_tests", True)
+        if not isinstance(run_tests, bool):
+            raise DeployPolicyError(f"{name}: run_tests must be true or false")
+        projects[name] = ProjectPolicy(
+            build_test_commands=tuple(commands), allowed_paths=allowed, protected_paths=tuple(extra_raw), environment=tuple(variables.items()),
+            test_command=None if test_raw is None else tuple(test_raw), run_tests=run_tests,
+        )
     return DeployPolicy(projects=projects)
 
 

@@ -82,7 +82,7 @@ from typing import Any, Mapping, Sequence
 from ._atomic import exclusive_lock
 from .audit_journal import AuditJournalError, append_event
 from .change_proposal import STATUS_APPROVED, ChangeProposal, ChangeProposalError
-from .deploy_policy import DeployPolicy, DeployPolicyError
+from .deploy_policy import DeployPolicy, DeployPolicyError, ProjectPolicy
 from .diff_policy import is_protected_path, protected_paths_in, touched_paths as diff_touched_paths
 from .inventory import check_http_health, read_git_commit_hash, validate_unit_name
 from .log_redaction import redact_secrets
@@ -788,6 +788,43 @@ def build_environment(home: Path, allow: Sequence[str] = ()) -> dict[str, str]:
     return environment
 
 
+def _manifest_stack(root: Path) -> str:
+    try:
+        data = json.loads((root / "hydra-umc.project.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    stack = data.get("stack") if isinstance(data, dict) else None
+    return stack if isinstance(stack, str) else ""
+
+
+def _run_project_tests(
+    staging_path: Path, project: ProjectPolicy, stack: str, environment: Mapping[str, str], timeout_s: float
+) -> tuple[int, str]:
+    """Runs the tests of the changed checkout: the policy's `test_command`, or for a Python project the tests of `tests/`.
+    (0, "") when there is nothing the policy asks to run. A Python project in which no test runs is a failure."""
+    if not project.run_tests:
+        return 0, ""
+    environment = dict(environment)
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    if project.test_command is not None:
+        command = list(project.test_command)
+    elif stack.startswith("python"):
+        test_files = sorted((staging_path / "tests").rglob("test_*.py"))
+        if not test_files:
+            return 1, "no tests/test_*.py to run: a Python change is not promoted untested (set test_command, or run_tests false, in the deploy policy)"
+        python = shutil.which("python3", path=environment.get("PATH")) or sys.executable
+        uses_pytest = any(re.search(r"(?m)^\s*(?:import|from) pytest\b", path.read_text(encoding="utf-8", errors="replace")) for path in test_files)
+        command = [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"] if uses_pytest else [python, "-m", "unittest", "discover", "-s", "tests"]
+        if (staging_path / "src").is_dir():
+            environment["PYTHONPATH"] = os.pathsep.join(filter(None, [str(staging_path / "src"), environment.get("PYTHONPATH", "")]))
+    else:
+        return 0, ""
+    returncode, output = _run(command, cwd=staging_path, timeout_s=timeout_s, env=environment)
+    if returncode == 0 and re.search(r"(?m)^Ran 0 tests\b", output):
+        returncode = 5
+    return returncode, f"\n+ {' '.join(command)}\n{output}"
+
+
 def _systemctl(action: str, unit: str, cwd: Path) -> tuple[int, str]:
     return _run(["systemctl", action, "--", unit], cwd=cwd, timeout_s=60.0)
 
@@ -1043,7 +1080,15 @@ def _deploy_canary(
 
         with tempfile.TemporaryDirectory(prefix="ops-agent-home-") as home:
             environment = build_environment(Path(home), build_env_allow)
+            project = policy.projects.get(proposal.project_name) if policy is not None else None
+            if project is not None:
+                environment.update(dict(project.environment))
             returncode, build_output = _run(build_test_command, cwd=staging_path, timeout_s=build_timeout_s, env=environment)
+            failed_step = "build verification"
+            if returncode == 0 and project is not None:
+                returncode, test_output = _run_project_tests(staging_path, project, _manifest_stack(live_root), environment, build_timeout_s)
+                build_output += test_output
+                failed_step = "the tests of the project"
         if returncode != 0:
             result = CanaryDeployResult(
                 deploy_id=deploy_id,
@@ -1054,7 +1099,7 @@ def _deploy_canary(
                 promoted=False,
                 stage_reached=stage_reached,
                 build_output=build_output,
-                detail=f"build verification failed (exit {returncode}) - the live checkout was never touched",
+                detail=f"{failed_step} failed (exit {returncode}) - the live checkout was never touched",
             )
             _audit_result(audit_path, result)
             return result
