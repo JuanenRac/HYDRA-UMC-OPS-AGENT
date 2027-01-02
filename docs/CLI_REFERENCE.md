@@ -179,6 +179,16 @@ non-empty reason. Same rules as `approve` otherwise (no key needed).
 
 The policy file (`--policy`, else `OPS_AGENT_POLICY`, else `/etc/hydra-umc/ops-agent-policy.json`) lists, per project, the build-test commands that may run and, optionally, the paths a diff may touch (`allowed_paths`) and more paths that decide how a change is judged (`protected_paths`, added to the fixed list: a diff that touches one needs the approval that allows protected paths); whatever is not listed is denied, and a missing or malformed file denies everything. See `deploy/ops-agent-policy.json.example`.
 
+Three more keys of a project are optional:
+
+| Key | Meaning |
+|---|---|
+| `environment` | Names and values set for the check of this project only. `{"ALLOW_LOCAL_BUILD": "1"}` lets a Rust, Go, Android, Flutter or firmware project be built on the device; the toolchain must be installed there, and because the check has a private empty `HOME` it usually also needs `CARGO_HOME`, `RUSTUP_HOME`, `GOPATH` or `ANDROID_HOME`. `HOME` and `USERPROFILE` cannot be set. |
+| `test_command` | Run in the staging clone after the build-test command, for example `["cargo", "test"]`; the change is promoted only when it passes. |
+| `run_tests` | `true` by default; `false` runs no tests. |
+
+A Python project without a `test_command` has its tests run all the same: `python3 -m unittest discover -s tests` (`pytest` when the tests import it), with `src` on `PYTHONPATH`. No test file, or no test run, refuses the change. What the tests import must be installed on the device or named in `PYTHONPATH` under `environment`.
+
 Delivery 4. Refuses to run unless the proposal carries a valid signed
 approval (`ChangeNotApprovedError` / `ApprovalInvalidError`). See
 [CHANGE_LIFECYCLE.md](CHANGE_LIFECYCLE.md) for the full real

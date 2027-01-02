@@ -114,7 +114,9 @@ atomic-by-verification pattern:
    staging clone with a **minimal environment**: the variables a toolchain
    cannot start without, an empty private `HOME`, and only the names listed
    with `--build-env-allow`. The operator's API keys, tokens and agent
-   sockets are not visible to it. A failure here is a real, EXPECTED
+   sockets are not visible to it. The deploy policy may add variables for one
+   project (`environment`), and the tests of the project run next
+   (`test_command`; for a Python project its `tests/` folder). A failure here is a real, EXPECTED
    possible outcome - reported back as `CanaryDeployResult(promoted=False,
    ...)`, never raised as an exception, and the live checkout is still
    untouched.

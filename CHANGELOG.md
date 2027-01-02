@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A canary deploy now runs the tests of the project:** after the build-test command, a Python project's tests are run (before, its check only compiled the sources) and a change whose tests fail, or that has none, is not promoted. A deploy policy can set `test_command`, `run_tests: false` and, per project, `environment` (for example `ALLOW_LOCAL_BUILD=1`, so that a compiled project is built on the device). The dependencies of the tests must be present on the device. Tried with test repositories, never on a device with a compiled toolchain.
 ### Changed
 
 - **`control diagnose` asks before sending:** it prints the provider and the exact text, and `--yes` skips the question. Addresses, host names and folders are masked. The new `external_ai` section turns sending or masking off.
